@@ -1,0 +1,146 @@
+﻿<?xml version="1.0" encoding="UTF-8"?>
+<proxy name="VeterinariosProxy" startOnLoad="true" transports="http https"
+       xmlns="http://ws.apache.org/ns/synapse">
+
+    <target>
+        <inSequence>
+
+            <property name="ESB_ORIGIN" value="WSO2" scope="transport"/>
+            <log level="custom">
+                <property name="VETRO_SERVICE" value="Veterinarios"/>
+            </log>
+
+            <!-- 1. Comprobar que la operación sea reconocida -->
+            <filter xpath="boolean(//*[local-name()='registrarVeterinarioRequest' or local-name()='consultarVeterinarioRequest' or local-name()='listarVeterinariosRequest' or local-name()='listarDisponiblesRequest' or local-name()='listarEspecialidadesRequest' or local-name()='actualizarDisponibilidadRequest'])">
+
+                <then>
+
+                    <!-- 2. Validar el XML recibido -->
+                    <validate source="//*[local-name()='registrarVeterinarioRequest' or local-name()='consultarVeterinarioRequest' or local-name()='listarVeterinariosRequest' or local-name()='listarDisponiblesRequest' or local-name()='listarEspecialidadesRequest' or local-name()='actualizarDisponibilidadRequest']">
+                        <schema key="conf:/xsd/veterinarios.xsd"/>
+                        <on-fail>
+                            <property name="HTTP_SC" value="400" scope="axis2"/>
+                            <payloadFactory media-type="xml">
+                                <format>
+                                    <error>
+                                        <code>VALIDATION_ERROR</code>
+                                        <message>XML de veterinarios invalido</message>
+                                    </error>
+                                </format>
+                                <args/>
+                            </payloadFactory>
+                            <respond/>
+                        </on-fail>
+                    </validate>
+
+                    <!-- 3. Enrutar las seis operaciones -->
+                    <filter xpath="boolean(//*[local-name()='registrarVeterinarioRequest'])">
+                        <then>
+                            <send>
+                                <endpoint>
+                                    <address uri="http://host.docker.internal:8005/veterinarios/registrar"/>
+                                </endpoint>
+                            </send>
+                        </then>
+                        <else>
+                            <filter xpath="boolean(//*[local-name()='consultarVeterinarioRequest'])">
+                                <then>
+                                    <send>
+                                        <endpoint>
+                                            <address uri="http://host.docker.internal:8005/veterinarios/consultar"/>
+                                        </endpoint>
+                                    </send>
+                                </then>
+                                <else>
+                                    <filter xpath="boolean(//*[local-name()='listarDisponiblesRequest'])">
+                                        <then>
+                                            <send>
+                                                <endpoint>
+                                                    <address uri="http://host.docker.internal:8005/veterinarios/disponibles"/>
+                                                </endpoint>
+                                            </send>
+                                        </then>
+                                        <else>
+                                            <filter xpath="boolean(//*[local-name()='listarEspecialidadesRequest'])">
+                                                <then>
+                                                    <send>
+                                                        <endpoint>
+                                                            <address uri="http://host.docker.internal:8005/veterinarios/especialidades"/>
+                                                        </endpoint>
+                                                    </send>
+                                                </then>
+                                                <else>
+                                                    <filter xpath="boolean(//*[local-name()='actualizarDisponibilidadRequest'])">
+                                                        <then>
+                                                            <send>
+                                                                <endpoint>
+                                                                    <address uri="http://host.docker.internal:8005/veterinarios/disponibilidad"/>
+                                                                </endpoint>
+                                                            </send>
+                                                        </then>
+                                                        <else>
+                                                            <send>
+                                                                <endpoint>
+                                                                    <address uri="http://host.docker.internal:8005/veterinarios/listar"/>
+                                                                </endpoint>
+                                                            </send>
+                                                        </else>
+                                                    </filter>
+                                                </else>
+                                            </filter>
+                                        </else>
+                                    </filter>
+                                </else>
+                            </filter>
+                        </else>
+                    </filter>
+
+                </then>
+
+                <!-- 4. Rechazar operaciones desconocidas -->
+                <else>
+                    <property name="HTTP_SC" value="400" scope="axis2"/>
+                    <payloadFactory media-type="xml">
+                        <format>
+                            <error>
+                                <code>UNKNOWN_OPERATION</code>
+                                <message>Operacion de veterinarios no reconocida</message>
+                            </error>
+                        </format>
+                        <args/>
+                    </payloadFactory>
+                    <respond/>
+                </else>
+
+            </filter>
+
+        </inSequence>
+
+        <outSequence>
+            <log level="custom">
+                <property name="VETRO_OPERATE" value="Veterinarios response"/>
+            </log>
+            <send/>
+        </outSequence>
+
+        <faultSequence>
+            <log level="custom">
+                <property name="VETRO_ERROR" value="Error en VeterinariosProxy"/>
+            </log>
+            <property name="HTTP_SC" value="500" scope="axis2"/>
+            <payloadFactory media-type="xml">
+                <format>
+                    <error>
+                        <code>INTERNAL_ERROR</code>
+                        <message>Error interno en la integracion de veterinarios</message>
+                    </error>
+                </format>
+                <args/>
+            </payloadFactory>
+            <respond/>
+        </faultSequence>
+
+    </target>
+</proxy>
+
+
