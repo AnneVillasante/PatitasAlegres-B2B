@@ -24,6 +24,11 @@
       <xs:element name="total" type="xs:decimal"/>
       <xs:element name="dni" type="xs:string" minOccurs="0"/>
       <xs:element name="clienteNombre" type="xs:string" minOccurs="0"/>
+      <xs:element name="codigoVenta" minOccurs="0">
+        <xs:simpleType><xs:restriction base="xs:string">
+          <xs:minLength value="1"/><xs:maxLength value="128"/>
+        </xs:restriction></xs:simpleType>
+      </xs:element>
     </xs:sequence></xs:complexType>
   </xs:element>
   <xs:element name="EmitirComprobanteResponse">
@@ -34,7 +39,30 @@
       <xs:element name="igv" type="xs:decimal"/>
       <xs:element name="total" type="xs:decimal"/>
       <xs:element name="hashCdr" type="xs:string"/>
+      <xs:element name="codigoVenta" type="xs:string" minOccurs="0"/>
       <xs:element name="mensaje" type="xs:string"/>
+    </xs:sequence></xs:complexType>
+  </xs:element>
+  <xs:element name="consultarComprobanteRequest">
+    <xs:complexType><xs:sequence>
+      <xs:element name="serie" type="xs:string"/>
+      <xs:element name="numero" type="xs:string"/>
+    </xs:sequence></xs:complexType>
+  </xs:element>
+  <xs:element name="consultarComprobanteResponse">
+    <xs:complexType><xs:sequence>
+      <xs:element name="encontrado" type="xs:boolean"/>
+      <xs:element name="comprobante" type="xs:string" minOccurs="0"/>
+      <xs:element name="aceptado" type="xs:boolean" minOccurs="0"/>
+      <xs:element name="codigoRespuesta" type="xs:string" minOccurs="0"/>
+      <xs:element name="descripcion" type="xs:string" minOccurs="0"/>
+      <xs:element name="documentoCliente" type="xs:string" minOccurs="0"/>
+      <xs:element name="clienteNombre" type="xs:string" minOccurs="0"/>
+      <xs:element name="subtotal" type="xs:decimal" minOccurs="0"/>
+      <xs:element name="igv" type="xs:decimal" minOccurs="0"/>
+      <xs:element name="total" type="xs:decimal" minOccurs="0"/>
+      <xs:element name="hashCdr" type="xs:string" minOccurs="0"/>
+      <xs:element name="mensaje" type="xs:string" minOccurs="0"/>
     </xs:sequence></xs:complexType>
   </xs:element>
 </xs:schema>

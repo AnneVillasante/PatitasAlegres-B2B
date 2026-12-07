@@ -25,23 +25,22 @@
             <form id="formRegistro">
                 <h4 class="ux-section-title">1. Identidad</h4>
                 <div class="mb-3">
-                    <label for="nombre" class="form-label">
-                        Nombre completo
-                    </label>
-                    <input type="text" id="nombre"
-                           class="form-control" required>
+                    <label for="documento" class="form-label">DNI</label>
+                    <div class="input-group">
+                        <input type="text" id="documento" class="form-control"
+                               inputmode="numeric" autocomplete="off" maxlength="8"
+                               pattern="[0-9]{8}" title="Ingresa los 8 dígitos del DNI" required>
+                        <button type="button" id="buscarDni" class="btn btn-outline-primary">Buscar en RENIEC</button>
+                    </div>
+                    <small id="estadoReniec" class="form-text" role="status" aria-live="polite"></small>
+                    <small id="contadorDocumento" class="ux-character-count">0 / 8 dígitos</small>
                 </div>
 
                 <div class="mb-3">
-                    <label for="documento" class="form-label">
-                        DNI
+                    <label for="nombre" class="form-label">
+                        Nombre completo
                     </label>
-                    <input type="text" id="documento"
-                           class="form-control" maxlength="8"
-                           pattern="[0-9]{8}"
-                           title="Ingresa los 8 dígitos del DNI"
-                           required>
-                    <small id="contadorDocumento" class="ux-character-count">0 / 8 dígitos</small>
+                    <input type="text" id="nombre" class="form-control" required>
                 </div>
 
                 <h4 class="ux-section-title">2. Contacto</h4>
@@ -101,12 +100,80 @@
     </footer>
 
     <script src="js/ux-helpers.js"></script>
+    <script src="js/soa-api.js"></script>
     <script>
+        const dniInput = document.getElementById("documento");
+        const nombreInput = document.getElementById("nombre");
+        const direccionInput = document.getElementById("direccion");
+        const estadoReniec = document.getElementById("estadoReniec");
+        let dniVerificado = "";
+        let ultimaConsulta = "";
+        let consultaReniecActual = 0;
+
+        async function buscarDniEnReniec() {
+            const dni = dniInput.value.trim();
+            if (!/^\d{8}$/.test(dni)) {
+                estadoReniec.className = "form-text text-danger";
+                estadoReniec.textContent = "Ingresa un DNI de 8 dígitos.";
+                return;
+            }
+
+            const consulta = ++consultaReniecActual;
+            estadoReniec.className = "form-text text-info";
+            estadoReniec.textContent = "Consultando ReniecProxy...";
+            try {
+                const persona = await PatitasAPI.consultarReniec(dni);
+                if (consulta !== consultaReniecActual || dniInput.value.trim() !== dni) return;
+                if (persona.estado && persona.estado.toUpperCase() !== "ACTIVO") {
+                    throw new Error("El DNI no tiene estado ACTIVO en RENIEC.");
+                }
+                nombreInput.value = [
+                    persona.nombres,
+                    persona.apellidoPaterno,
+                    persona.apellidoMaterno
+                ].filter(Boolean).join(" ");
+                if (persona.direccion) direccionInput.value = persona.direccion;
+                nombreInput.readOnly = true;
+                dniVerificado = dni;
+                ultimaConsulta = dni;
+                estadoReniec.className = "form-text text-success";
+                estadoReniec.textContent = "Identidad verificada por RENIEC.";
+            } catch (error) {
+                if (consulta !== consultaReniecActual || dniInput.value.trim() !== dni) return;
+                dniVerificado = "";
+                nombreInput.readOnly = false;
+                estadoReniec.className = "form-text text-danger";
+                estadoReniec.textContent = error.message || "No se pudo verificar el DNI.";
+            }
+        }
+
+        document.getElementById("buscarDni").addEventListener("click", buscarDniEnReniec);
+        dniInput.addEventListener("input", function() {
+            document.getElementById("contadorDocumento").textContent = `${this.value.length} / 8 dígitos`;
+            if (dniVerificado && dniVerificado !== this.value.trim()) {
+                consultaReniecActual += 1;
+                nombreInput.value = "";
+                nombreInput.readOnly = false;
+                dniVerificado = "";
+                estadoReniec.textContent = "";
+            }
+            if (/^\d{8}$/.test(this.value.trim()) && this.value.trim() !== ultimaConsulta) {
+                ultimaConsulta = this.value.trim();
+                buscarDniEnReniec();
+            }
+        });
+        dniInput.addEventListener("blur", function() {
+            if (/^\d{8}$/.test(this.value.trim()) && dniVerificado !== this.value.trim()) {
+                buscarDniEnReniec();
+            }
+        });
+
         document.getElementById("formRegistro")
             .addEventListener("submit", async function(event) {
                 event.preventDefault();
 
                 const nombre = document.getElementById("nombre").value.trim();
+                const documento = dniInput.value.trim();
                 const correo = document.getElementById("correo").value.trim();
                 const clave = document.getElementById("clave").value;
                 const mensajeEl = document.getElementById("mensaje");
@@ -118,27 +185,19 @@
                 PatitasUX.setLoading(submitBtn, true, "Creando cuenta...");
 
                 try {
-                    const respuesta = await fetch("http://127.0.0.1:8080/api/registro", {
-                        method: "POST",
-                        headers: {
-                            "Content-Type": "application/json",
-                            "Accept": "application/json"
-                        },
-                        body: JSON.stringify({
-                            username: nombre,
-                            email: correo,
-                            password: clave
-                        })
-                    });
-
-                    let datos = {};
-                    try {
-                        datos = await respuesta.json();
-                    } catch (e) {
-                        datos = { mensaje: "Respuesta no válida del servidor." };
+                    if (dniVerificado !== documento) {
+                        await buscarDniEnReniec();
+                        if (dniVerificado !== documento) {
+                            throw new Error(estadoReniec.textContent || "No se pudo verificar el DNI.");
+                        }
                     }
-
-                    if (respuesta.ok && datos.ok) {
+                    const datos = await PatitasAPI.registrarCliente({
+                        username: nombre,
+                        email: correo,
+                        password: clave,
+                        dni: documento
+                    });
+                    if (datos.ok === "true" || datos.ok === true) {
                         mensajeEl.className = "mt-3 alert alert-success";
                         mensajeEl.textContent = "¡Registro exitoso! Redirigiendo al inicio de sesión...";
                         PatitasUX.toast("Registro completado", "success", "Redirigiendo al inicio de sesión.");
@@ -148,12 +207,12 @@
                         }, 1500);
                     } else {
                         mensajeEl.className = "mt-3 alert alert-danger";
-                        mensajeEl.textContent = datos.mensaje || `Error (${respuesta.status}) al registrar.`;
+                        mensajeEl.textContent = datos.mensaje || "El servicio de registro rechazó la solicitud.";
                         PatitasUX.toast("No se pudo completar el registro", "error", mensajeEl.textContent);
                     }
                 } catch (error) {
                     mensajeEl.className = "mt-3 alert alert-danger";
-                    mensajeEl.textContent = "No se pudo conectar con el microservicio en el puerto 8080 (Spring Boot).";
+                    mensajeEl.textContent = error.message || "No se pudo conectar con los servicios de registro y RENIEC.";
                     PatitasUX.toast("Servicio de registro no disponible", "error", mensajeEl.textContent);
                 } finally {
                     if (redireccionando) {
@@ -163,10 +222,6 @@
                     }
                 }
             });
-
-        document.getElementById("documento").addEventListener("input", function() {
-            document.getElementById("contadorDocumento").textContent = `${this.value.length} / 8 dígitos`;
-        });
 
         document.getElementById("clave").addEventListener("input", function() {
             const fill = document.getElementById("fortalezaClave");

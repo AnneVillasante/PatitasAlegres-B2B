@@ -52,7 +52,15 @@
         <input id="nombres" placeholder="Nombres" required>
         <input id="apellidoPaterno" placeholder="Apellido Paterno">
         <input id="apellidoMaterno" placeholder="Apellido Materno">
+        <input id="fechaNacimiento" type="date" aria-label="Fecha de nacimiento">
         <input id="direccion" placeholder="Dirección">
+        <input id="ubigeo" inputmode="numeric" maxlength="6" pattern="[0-9]{6}" placeholder="Ubigeo (6 dígitos)">
+        <select id="estadoCivil" aria-label="Estado civil">
+          <option value="">Estado civil</option><option>SOLTERO</option><option>CASADO</option><option>CONVIVIENTE</option><option>DIVORCIADO</option><option>VIUDO</option>
+        </select>
+        <select id="state" aria-label="Estado del DNI">
+          <option>ACTIVO</option><option>RESTRINGIDO</option><option>FALLECIDO</option>
+        </select>
       </div>
       <button type="submit">Guardar en Padrón RENIEC</button>
     </form>
@@ -102,7 +110,7 @@
     }
 
     async function loadPeople() {
-      people = await requestJson("/api/reniec/personas");
+      people = await requestJson("/api/reniec/ciudadanos");
       render();
     }
 
@@ -135,10 +143,14 @@
         nombres: document.getElementById("nombres").value.trim(),
         apellidoPaterno: document.getElementById("apellidoPaterno").value.trim(),
         apellidoMaterno: document.getElementById("apellidoMaterno").value.trim(),
-        direccion: document.getElementById("direccion").value.trim()
+        fechaNacimiento: document.getElementById("fechaNacimiento").value,
+        direccion: document.getElementById("direccion").value.trim(),
+        ubigeo: document.getElementById("ubigeo").value.trim(),
+        estadoCivil: document.getElementById("estadoCivil").value,
+        estado: document.getElementById("state").value
       };
       try {
-        const result = await requestJson("/api/reniec/personas", {
+        const result = await requestJson("/api/reniec/ciudadanos", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify(payload)

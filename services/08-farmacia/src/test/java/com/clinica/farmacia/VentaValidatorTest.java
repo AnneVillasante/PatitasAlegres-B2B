@@ -30,4 +30,34 @@ class VentaValidatorTest {
         venta.setItems(List.of(item));
         assertDoesNotThrow(() -> validator.validarInicioVenta(venta));
     }
+
+    @Test
+    void rechazaDocumentoQueNoCorrespondeAlTipoDeComprobante() {
+        VentaDTO venta = new VentaDTO();
+        venta.setIdPropietario(1);
+        venta.setDocumentoCliente("20123456789");
+        venta.setClienteNombre("Empresa Demo");
+        venta.setTipoComprobante("BOLETA");
+        VentaDTO.ItemDTO item = new VentaDTO.ItemDTO();
+        item.setIdProducto(1);
+        item.setCantidad(1);
+        venta.setItems(List.of(item));
+
+        assertThrows(IllegalArgumentException.class,
+                () -> validator.validarInicioVenta(venta));
+    }
+
+    @Test
+    void requiereNombreCuandoSeEnvianDatosDeComprobante() {
+        VentaDTO venta = new VentaDTO();
+        venta.setIdPropietario(1);
+        venta.setDocumentoCliente("71234567");
+        VentaDTO.ItemDTO item = new VentaDTO.ItemDTO();
+        item.setIdProducto(1);
+        item.setCantidad(1);
+        venta.setItems(List.of(item));
+
+        assertThrows(IllegalArgumentException.class,
+                () -> validator.validarInicioVenta(venta));
+    }
 }

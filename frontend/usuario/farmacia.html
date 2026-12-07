@@ -132,6 +132,8 @@
 
                     <label for="documentoComprobante">DNI o RUC</label>
                     <input type="text" id="documentoComprobante" inputmode="numeric" autocomplete="off" placeholder="Ingresa DNI (8) o RUC (11)">
+                    <label for="nombreComprobante">Nombre o razón social para el comprobante</label>
+                    <input type="text" id="nombreComprobante" maxlength="150" autocomplete="organization" placeholder="Se completará al consultar el documento" required>
                     <button type="button" class="btn-secundario" id="btnValidarDocumento" onclick="validarClienteComprobante()">
                         Consultar PseudoRENIEC / PseudoSUNAT
                     </button>
@@ -168,6 +170,12 @@
             <div id="resultadoVenta" class="farmacia-result" role="status" aria-live="polite" hidden>
                 <strong id="tituloResultado"></strong>
                 <p id="detalleResultado"></p>
+                <button type="button" id="btnConsultarComprobante" class="btn-secundario" onclick="consultarEstadoVentaFarmacia()" hidden>
+                    Consultar pago y comprobante
+                </button>
+                <a id="linkPortalSunat" href="http://localhost:9002/" target="_blank" rel="noopener noreferrer" hidden>
+                    Abrir portal PseudoSUNAT
+                </a>
             </div>
         </aside>
 
@@ -195,6 +203,7 @@ const CATALOGO_DEFAULT = [
 
 let catalogoActivo = [...CATALOGO_DEFAULT];
 let itemsOrden = [];
+let codigoVentaFarmacia = "";
 
 document.addEventListener("DOMContentLoaded", () => {
     inicializarRolesUI("farmacia");
@@ -207,9 +216,7 @@ document.addEventListener("DOMContentLoaded", () => {
 async function cargarProductosDesdeServicio() {
     const estado = document.getElementById("estadoCatalogo");
     try {
-        const { document: xmlDoc } = await PatitasAPI.requestXml(
-            `${SOA_CONFIG.SERVICES.farmacia}/farmacia/productos`
-        );
+        const xmlDoc = await PatitasAPI.listarProductosFarmacia();
         const prodsXml = Array.from(xmlDoc.getElementsByTagName("*"))
             .filter(element => element.localName === "producto");
         if (prodsXml.length > 0) {
@@ -246,6 +253,7 @@ function aplicarHandoffFarmacia() {
     const idMascota = document.getElementById("idMascota");
     const tipoComprobante = document.getElementById("tipoComprobante");
     const documento = document.getElementById("documentoComprobante");
+    const nombre = document.getElementById("nombreComprobante");
     const estado = document.getElementById("estadoDocumentoComprobante");
 
     if (/^[1-9]\d*$/.test(propietarioId)) idPropietario.value = propietarioId;
@@ -293,6 +301,7 @@ function aplicarHandoffFarmacia() {
     } else if (propietarioId || mascotaId) {
         estado.textContent = "Paciente precargado. Ingresa el DNI o RUC para consultar el padrón simulado.";
     }
+    nombre.required = true;
 }
 
 async function validarClienteComprobante() {
@@ -311,6 +320,8 @@ async function validarClienteComprobante() {
         const nombre = tipo === "FACTURA"
             ? resultado.razonSocial
             : `${resultado.nombres || ""} ${resultado.apellidos || ""}`.trim();
+        const campoNombre = document.getElementById("nombreComprobante");
+        if (nombre) campoNombre.value = nombre;
         const fuente = resultado.fuente || "Respuesta del servicio Pseudo";
         const simulada = /SIMULACION|NO OFICIAL/i.test(fuente);
         estado.dataset.state = simulada ? "warning" : "online";
@@ -527,6 +538,20 @@ async function procesarVentaFarmacia(event) {
     const resultado = document.getElementById("resultadoVenta");
     const tituloResultado = document.getElementById("tituloResultado");
     const detalleResultado = document.getElementById("detalleResultado");
+    const documentoCliente = document.getElementById("documentoComprobante").value.trim();
+    const nombreCliente = document.getElementById("nombreComprobante").value.trim();
+    const tipoComprobante = document.getElementById("tipoComprobante").value;
+
+    if ((tipoComprobante === "BOLETA" && !/^\d{8}$/.test(documentoCliente)) ||
+        (tipoComprobante === "FACTURA" && !/^\d{11}$/.test(documentoCliente)) ||
+        !nombreCliente) {
+        PatitasUX.toast(
+            "Datos del comprobante incompletos",
+            "warning",
+            "Ingresa un DNI de 8 dígitos para boleta o un RUC de 11 dígitos para factura, y el nombre del cliente."
+        );
+        return;
+    }
 
     if (rol === "CLIENTE") {
         resultado.hidden = false;
@@ -564,49 +589,85 @@ async function procesarVentaFarmacia(event) {
         return;
     }
 
-    const xmlItems = itemsOrden.map(i => `
-        <item>
-            <idProducto>${i.idProducto}</idProducto>
-            <cantidad>${i.cantidad}</cantidad>
-        </item>
-    `).join("");
-
-    const xmlPayload = `
-        <iniciarVentaRequest>
-            <idPropietario>${idPropietario}</idPropietario>
-            <idMascota>${idMascota}</idMascota>
-            ${idReceta ? `<idReceta>${idReceta}</idReceta>` : ""}
-            ${xmlItems}
-        </iniciarVentaRequest>
-    `;
-
     const boton = document.getElementById("btnProcesarFarmacia");
     try {
         const respuesta = await PatitasUX.conCarga(boton, "Iniciando orden...", async () =>
-            PatitasAPI.requestXml(`${SOA_CONFIG.SERVICES.farmacia}/farmacia/ventas/iniciar`, {
-                method: "POST",
-                body: xmlPayload
+            PatitasAPI.iniciarVentaFarmacia({
+                idPropietario,
+                idMascota,
+                idReceta,
+                tipoComprobante,
+                documentoCliente,
+                clienteNombre: nombreCliente,
+                items: itemsOrden.map(item => ({
+                    idProducto: item.idProducto,
+                    cantidad: item.cantidad
+                }))
             })
         );
-        const codigoVenta = PatitasAPI.getXmlValue(respuesta.document, "codigoVenta");
-        const estadoVenta = PatitasAPI.getXmlValue(respuesta.document, "estado") || "PENDIENTE_PAGO";
-        const mensaje = PatitasAPI.getXmlValue(respuesta.document, "mensaje") ||
+        const codigoVenta = PatitasAPI.getXmlValue(respuesta, "codigoVenta");
+        const estadoVenta = PatitasAPI.getXmlValue(respuesta, "estado") || "PENDIENTE_PAGO";
+        const mensaje = PatitasAPI.getXmlValue(respuesta, "mensaje") ||
             "La orden fue iniciada y queda pendiente de pago.";
+        codigoVentaFarmacia = codigoVenta;
 
         itemsOrden = [];
         renderizarItemsOrden();
         document.getElementById("formVenta").reset();
         resultado.hidden = false;
-        resultado.dataset.state = "success";
+        resultado.dataset.state = "warning";
         tituloResultado.textContent = `Orden iniciada · ${estadoVenta}`;
-        detalleResultado.textContent = `${codigoVenta ? `Código ${codigoVenta}. ` : ""}${mensaje} Total estimado: S/ ${totalCalculado.toFixed(2)}. No se ha emitido un comprobante.`;
-        PatitasUX.toast("Orden iniciada", "success", `${codigoVenta ? `${codigoVenta} · ` : ""}Pendiente de pago.`);
+        detalleResultado.textContent = `${codigoVenta ? `Código ${codigoVenta}. ` : ""}${mensaje} Total: S/ ${totalCalculado.toFixed(2)}. El comprobante se emitirá solo al confirmar el pago.`;
+        document.getElementById("btnConsultarComprobante").hidden = !codigoVenta;
+        document.getElementById("linkPortalSunat").hidden = true;
+        PatitasUX.toast("Orden pendiente de pago", "info", `${codigoVenta ? `${codigoVenta} · ` : ""}No se ha emitido un comprobante.`);
     } catch (error) {
         resultado.hidden = false;
         resultado.dataset.state = "error";
         tituloResultado.textContent = "No se pudo iniciar la orden";
         detalleResultado.textContent = error.message;
         PatitasUX.toast("No se pudo iniciar la orden", "error", error.message);
+    }
+}
+
+async function consultarEstadoVentaFarmacia() {
+    if (!codigoVentaFarmacia) return;
+
+    const resultado = document.getElementById("resultadoVenta");
+    const titulo = document.getElementById("tituloResultado");
+    const detalle = document.getElementById("detalleResultado");
+    const enlace = document.getElementById("linkPortalSunat");
+    try {
+        const respuesta = await PatitasAPI.consultarVentaFarmacia(codigoVentaFarmacia);
+        const estadoVenta = PatitasAPI.getXmlValue(respuesta, "estado");
+        const estadoComprobante = PatitasAPI.getXmlValue(respuesta, "estadoComprobante");
+        const comprobante = PatitasAPI.getXmlValue(respuesta, "comprobanteSunat");
+        const hashCdr = PatitasAPI.getXmlValue(respuesta, "hashCdr");
+
+        resultado.hidden = false;
+        if (estadoVenta === "PAGADA" && estadoComprobante === "ACEPTADO" && comprobante && hashCdr) {
+            resultado.dataset.state = "success";
+            titulo.textContent = `Comprobante aceptado · ${comprobante}`;
+            detalle.textContent = `Pago confirmado. Hash CDR: ${hashCdr}.`;
+            enlace.hidden = false;
+        } else if (estadoVenta === "PAGADA") {
+            resultado.dataset.state = "warning";
+            titulo.textContent = "Pago confirmado; comprobante pendiente";
+            detalle.textContent = PatitasAPI.getXmlValue(respuesta, "mensajeComprobante") ||
+                "La venta está pagada, pero el servicio no ha confirmado la emisión del CDR.";
+            enlace.hidden = true;
+        } else {
+            resultado.dataset.state = "warning";
+            titulo.textContent = `Orden ${estadoVenta || "pendiente"}`;
+            detalle.textContent = "El pago todavía no está confirmado; aún no se emitió un comprobante.";
+            enlace.hidden = true;
+        }
+    } catch (error) {
+        resultado.hidden = false;
+        resultado.dataset.state = "error";
+        titulo.textContent = "No se pudo consultar la orden";
+        detalle.textContent = error.message;
+        enlace.hidden = true;
     }
 }
 </script>

@@ -3,6 +3,7 @@
 namespace App\Controllers;
 
 use App\Services\PropietarioService;
+use App\Services\ReniecServiceException;
 use App\Validators\PropietarioValidator;
 use App\Xml\XmlBuilder;
 use App\Xml\XmlParser;
@@ -22,7 +23,7 @@ class PropietarioController
     {
         $this->responder(function (): string {
             $datos = XmlParser::parsear((string) file_get_contents('php://input'));
-            PropietarioValidator::validarRegistro($datos);
+            PropietarioValidator::validarRegistro($datos, true);
             return XmlBuilder::exito(
                 'registrarPropietarioResponse',
                 $this->service->registrar($datos)
@@ -86,6 +87,9 @@ class PropietarioController
         } catch (InvalidArgumentException $e) {
             http_response_code(400);
             echo XmlBuilder::error($rootName, 'ERROR-VALIDACION', $e->getMessage());
+        } catch (ReniecServiceException $e) {
+            http_response_code(502);
+            echo XmlBuilder::error($rootName, 'ERROR-RENIEC', $e->getMessage());
         } catch (RuntimeException $e) {
             http_response_code(404);
             echo XmlBuilder::error($rootName, 'ERROR-NEGOCIO', $e->getMessage());

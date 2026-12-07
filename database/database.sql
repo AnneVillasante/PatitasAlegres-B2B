@@ -263,6 +263,15 @@ CREATE TABLE IF NOT EXISTS ventas_accesorios (
   codigo_venta VARCHAR(20) UNIQUE,
   id_propietario INT NOT NULL,
   total DECIMAL(10,2),
+  documento_comprobante VARCHAR(11),
+  nombre_comprobante VARCHAR(150),
+  tipo_comprobante ENUM('BOLETA','FACTURA'),
+  comprobante_sunat VARCHAR(30),
+  hash_cdr VARCHAR(128),
+  subtotal DECIMAL(10,2),
+  igv DECIMAL(10,2),
+  estado_comprobante VARCHAR(20) DEFAULT 'NO_EMITIDO',
+  mensaje_comprobante VARCHAR(500),
   estado ENUM('PENDIENTE_PAGO','PAGADA','CANCELADA') DEFAULT 'PENDIENTE_PAGO',
   fecha_venta TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
@@ -385,6 +394,15 @@ CREATE TABLE IF NOT EXISTS ventas_farmacia (
   id_mascota INT,
   id_receta INT,
   total DECIMAL(10,2),
+  documento_comprobante VARCHAR(11),
+  nombre_comprobante VARCHAR(150),
+  tipo_comprobante ENUM('BOLETA','FACTURA'),
+  comprobante_sunat VARCHAR(30),
+  hash_cdr VARCHAR(128),
+  subtotal DECIMAL(10,2),
+  igv DECIMAL(10,2),
+  estado_comprobante VARCHAR(20) DEFAULT 'NO_EMITIDO',
+  mensaje_comprobante VARCHAR(500),
   estado ENUM('PENDIENTE_PAGO','PAGADA','CANCELADA') DEFAULT 'PENDIENTE_PAGO',
   fecha_venta TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );

@@ -8,6 +8,8 @@
 	"07-citas": 8007,
 	"08-farmacia": 8008,
 	"10-notificaciones": 8010,
+	"12-PseudoRENIEC": 9001,
+	"13-PseudoSUNAT": 9002,
 	"esb": 8290,
 	"bpm-engine": 8080
 }

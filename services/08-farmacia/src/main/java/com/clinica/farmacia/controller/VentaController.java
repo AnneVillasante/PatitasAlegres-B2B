@@ -69,6 +69,8 @@ public class VentaController {
                 .map(venta -> Map.<String, Object>of(
                         "codigoVenta", venta.getCodigoVenta(),
                         "estado", venta.getEstado(),
+                        "estadoComprobante", venta.getEstadoComprobante() == null
+                                ? "NO_EMITIDO" : venta.getEstadoComprobante(),
                         "total", venta.getTotal(),
                         "fechaVenta", venta.getFechaVenta()))
                 .toList();
@@ -80,12 +82,21 @@ public class VentaController {
     public ResponseEntity<String> consultarVenta(@PathVariable String codigoVenta) {
         try {
             Venta venta = ventaService.buscar(codigoVenta);
-            return ResponseEntity.ok(xmlBuilder.buildSuccess("consultarVentaResponse", Map.of(
-                    "codigoVenta", venta.getCodigoVenta(),
-                    "idPropietario", venta.getIdPropietario(),
-                    "estado", venta.getEstado(),
-                    "total", venta.getTotal(),
-                    "fechaVenta", venta.getFechaVenta())));
+            Map<String, Object> datos = new LinkedHashMap<>();
+            datos.put("codigoVenta", venta.getCodigoVenta());
+            datos.put("idPropietario", venta.getIdPropietario());
+            datos.put("estado", venta.getEstado());
+            datos.put("total", venta.getTotal());
+            datos.put("estadoComprobante", venta.getEstadoComprobante() == null
+                    ? "NO_EMITIDO" : venta.getEstadoComprobante());
+            datos.put("comprobanteSunat", venta.getComprobanteSunat());
+            datos.put("hashCdr", venta.getHashCdr());
+            datos.put("subtotal", venta.getSubtotal());
+            datos.put("igv", venta.getIgv());
+            datos.put("mensajeComprobante", venta.getMensajeComprobante());
+            datos.put("fechaVenta", venta.getFechaVenta());
+            return ResponseEntity.ok(xmlBuilder.buildSuccess(
+                    "consultarVentaResponse", datos));
         } catch (IllegalArgumentException e) {
             return error(HttpStatus.NOT_FOUND, "consultarVentaResponse", e.getMessage());
         }

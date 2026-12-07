@@ -13,9 +13,11 @@ public class UsuarioService {
 
     private final UsuarioRepository usuarioRepository;
     private final BCryptPasswordEncoder passwordEncoder;
+    private final ReniecClient reniecClient;
 
-    public UsuarioService(UsuarioRepository usuarioRepository) {
+    public UsuarioService(UsuarioRepository usuarioRepository, ReniecClient reniecClient) {
         this.usuarioRepository = usuarioRepository;
+        this.reniecClient = reniecClient;
         this.passwordEncoder = new BCryptPasswordEncoder();
     }
 
@@ -23,7 +25,8 @@ public class UsuarioService {
     public Usuario registrarCliente(
             String username,
             String email,
-            String password) {
+            String password,
+            String dni) {
 
         username = username.trim();
         email = email.trim().toLowerCase();
@@ -57,6 +60,8 @@ public class UsuarioService {
                 "El correo electrónico ya está registrado."
             );
         }
+
+        reniecClient.validarDni(dni);
 
         Usuario usuario = new Usuario();
         usuario.setUsername(username);

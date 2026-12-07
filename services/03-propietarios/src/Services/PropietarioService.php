@@ -9,8 +9,25 @@ use RuntimeException;
 
 class PropietarioService
 {
+    private EsbClient $esbClient;
+
+    public function __construct(?EsbClient $esbClient = null)
+    {
+        $this->esbClient = $esbClient ?? new EsbClient();
+    }
+
     public function registrar(array $datos): array
     {
+        $identidad = $this->esbClient->consultarDni((string) $datos['dni']);
+        $datos['nombres'] = $identidad['nombres'];
+        $datos['apellidos'] = trim(
+            ($identidad['apellidoPaterno'] ?: $identidad['apellidos']) . ' ' .
+            ($identidad['apellidoPaterno'] ? $identidad['apellidoMaterno'] : '')
+        );
+        if (empty($datos['direccion']) && $identidad['direccion'] !== '') {
+            $datos['direccion'] = $identidad['direccion'];
+        }
+
         $pdo = Database::conectar();
 
         $stmt = $pdo->prepare('SELECT id_propietario FROM propietarios WHERE dni = ?');
@@ -40,6 +57,10 @@ class PropietarioService
 
         return [
             'codigo' => $codigo,
+            'dni' => $propietario->getDni(),
+            'nombres' => $propietario->getNombres(),
+            'apellidos' => $propietario->getApellidos(),
+            'direccion' => $propietario->getDireccion(),
             'estado' => 'REGISTRADO',
             'mensaje' => 'Propietario registrado correctamente',
         ];

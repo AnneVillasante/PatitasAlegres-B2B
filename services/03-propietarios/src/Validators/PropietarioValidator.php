@@ -6,7 +6,7 @@ use InvalidArgumentException;
 
 class PropietarioValidator
 {
-    public static function validarRegistro(array $datos): void
+    public static function validarRegistro(array $datos, bool $completarDesdeReniec = false): void
     {
         if (empty($datos['dni'])) {
             throw new InvalidArgumentException('El DNI es obligatorio');
@@ -14,10 +14,10 @@ class PropietarioValidator
         if (!preg_match('/^\d{8}$/', (string) $datos['dni'])) {
             throw new InvalidArgumentException('El DNI debe tener exactamente 8 dígitos');
         }
-        if (empty($datos['nombres'])) {
+        if (!$completarDesdeReniec && empty($datos['nombres'])) {
             throw new InvalidArgumentException('Los nombres son obligatorios');
         }
-        if (empty($datos['apellidos'])) {
+        if (!$completarDesdeReniec && empty($datos['apellidos'])) {
             throw new InvalidArgumentException('Los apellidos son obligatorios');
         }
         if (!empty($datos['email']) && !filter_var($datos['email'], FILTER_VALIDATE_EMAIL)) {

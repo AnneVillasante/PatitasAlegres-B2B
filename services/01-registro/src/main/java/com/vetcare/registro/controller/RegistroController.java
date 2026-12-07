@@ -6,8 +6,10 @@ import com.vetcare.registro.service.UsuarioService;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 
+import com.vetcare.registro.service.ReniecServiceException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
@@ -47,7 +49,11 @@ public class RegistroController {
 
         @NotBlank(message = "La contraseña es obligatoria")
         @Size(min = 8, max = 72, message = "La contraseña debe tener entre 8 y 72 caracteres")
-        String password
+        String password,
+
+        @NotBlank(message = "El DNI es obligatorio")
+        @Pattern(regexp = "\\d{8}", message = "El DNI debe contener exactamente 8 dígitos")
+        String dni
     ) {}
 
     @PostMapping
@@ -58,7 +64,8 @@ public class RegistroController {
             Usuario usuario = usuarioService.registrarCliente(
                 datos.username(),
                 datos.email(),
-                datos.password()
+                datos.password(),
+                datos.dni()
             );
 
             return ResponseEntity.status(HttpStatus.CREATED).body(Map.of(
@@ -72,6 +79,11 @@ public class RegistroController {
                 )
             ));
 
+        } catch (ReniecServiceException e) {
+            return ResponseEntity.status(HttpStatus.BAD_GATEWAY).body(Map.of(
+                "ok", false,
+                "mensaje", e.getMessage()
+            ));
         } catch (IllegalArgumentException e) {
             return ResponseEntity.badRequest().body(Map.of(
                 "ok", false,

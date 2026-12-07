@@ -678,7 +678,15 @@
         },
         {
             id: "sunat",
-            url: `${SOA_CONFIG.SERVICES.sunat}/health`
+            url: `${SOA_CONFIG.ESB_BASE}/SunatProxy`,
+            options: {
+                method: "POST",
+                headers: {
+                    "Content-Type": "text/xml; charset=utf-8",
+                    "SOAPAction": "urn:consultarRuc"
+                },
+                body: `<?xml version="1.0" encoding="UTF-8"?><soapenv:Envelope xmlns:soapenv="http://schemas.xmlsoap.org/soap/envelope/" xmlns:sun="http://clinica.com/sunat"><soapenv:Header/><soapenv:Body><sun:consultarRucRequest><sun:ruc>20123456789</sun:ruc></sun:consultarRucRequest></soapenv:Body></soapenv:Envelope>`
+            }
         },
         {
             id: "farmacia",

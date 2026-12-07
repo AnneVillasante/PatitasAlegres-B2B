@@ -69,7 +69,11 @@
 
             <form id="formPropietario" onsubmit="guardarPropietario(event)">
                 <label for="dni">DNI / Documento *</label>
-                <input type="text" id="dni" placeholder="Ej. 72345678" maxlength="8" pattern="[0-9]{8}" required>
+                <div style="display: flex; gap: 8px;">
+                    <input type="text" id="dni" placeholder="Ej. 71234567" maxlength="8" pattern="[0-9]{8}" inputmode="numeric" required>
+                    <button type="button" id="btnBuscarDni" class="btn-secundario">Buscar en RENIEC</button>
+                </div>
+                <p id="estadoReniec" role="status" aria-live="polite" style="min-height: 20px;"></p>
 
                 <label for="nombres">Nombres *</label>
                 <input type="text" id="nombres" placeholder="Ej. Carlos Eduardo" required>
@@ -104,8 +108,12 @@
 
 <script src="js/roles.js"></script>
 <script src="js/ux-helpers.js"></script>
+<script src="js/soa-api.js"></script>
 <script>
-const URL_SERVICIO = "http://localhost:8003/propietarios";
+let dniVerificado = "";
+let ultimaConsultaDni = "";
+let propietarioEnEdicion = false;
+let consultaReniecActual = 0;
 
 let propietarios = JSON.parse(localStorage.getItem("vetcare_propietarios")) || [
     { id: 1, dni: "72345678", nombres: "Ana María", apellidos: "Villasante", telefono: "987112233", email: "ana.v@example.com", direccion: "Av. Las Flores 450, Lima" },
@@ -124,23 +132,48 @@ function renderizarTabla(lista = propietarios) {
         return;
     }
 
-    tbody.innerHTML = lista.map(p => `
-        <tr>
-            <td><strong>${p.dni}</strong></td>
-            <td><strong>${p.nombres} ${p.apellidos}</strong></td>
-            <td>
-                <div>📞 ${p.telefono}</div>
-                <div style="font-size: 12px; color: #5b6663;">✉️ ${p.email}</div>
-            </td>
-            <td>${p.direccion || '<span style="color:#889;">-</span>'}</td>
-            <td>
-                <div style="display: flex; gap: 6px;">
-                    <button type="button" class="btn-secundario" style="padding: 5px 10px; font-size: 12px;" onclick="editarPropietario('${p.dni}')">Editar</button>
-                    <button type="button" class="btn-eliminar" style="padding: 5px 10px; font-size: 12px;" onclick="eliminarPropietario('${p.dni}')">Eliminar</button>
-                </div>
-            </td>
-        </tr>
-    `).join("");
+    tbody.replaceChildren();
+    lista.forEach(p => {
+        const row = tbody.insertRow();
+        const dniCell = row.insertCell();
+        const dniText = document.createElement("strong");
+        dniText.textContent = p.dni;
+        dniCell.append(dniText);
+
+        const nameCell = row.insertCell();
+        const nameText = document.createElement("strong");
+        nameText.textContent = `${p.nombres} ${p.apellidos}`;
+        nameCell.append(nameText);
+
+        const contactCell = row.insertCell();
+        const phone = document.createElement("div");
+        phone.textContent = `📞 ${p.telefono || ""}`;
+        const email = document.createElement("div");
+        email.style.fontSize = "12px";
+        email.style.color = "#5b6663";
+        email.textContent = `✉️ ${p.email || ""}`;
+        contactCell.append(phone, email);
+
+        const addressCell = row.insertCell();
+        addressCell.textContent = p.direccion || "-";
+
+        const actionsCell = row.insertCell();
+        const actions = document.createElement("div");
+        actions.style.display = "flex";
+        actions.style.gap = "6px";
+        const edit = document.createElement("button");
+        edit.type = "button";
+        edit.className = "btn-secundario";
+        edit.textContent = "Editar";
+        edit.addEventListener("click", () => editarPropietario(p.dni));
+        const remove = document.createElement("button");
+        remove.type = "button";
+        remove.className = "btn-eliminar";
+        remove.textContent = "Eliminar";
+        remove.addEventListener("click", () => eliminarPropietario(p.dni));
+        actions.append(edit, remove);
+        actionsCell.append(actions);
+    });
 }
 
 function filtrarPropietarios() {
@@ -164,46 +197,96 @@ async function guardarPropietario(event) {
     const email = document.getElementById("email").value.trim();
     const direccion = document.getElementById("direccion").value.trim();
 
-    const xmlPayload = `
-        <registrarPropietarioRequest>
-            <dni>${dni}</dni>
-            <nombres>${nombres}</nombres>
-            <apellidos>${apellidos}</apellidos>
-            <telefono>${telefono}</telefono>
-            <email>${email}</email>
-            <direccion>${direccion}</direccion>
-        </registrarPropietarioRequest>
-    `;
-
-    let servicioDisponible = false;
-    const boton = document.querySelector('#formPropietario button[type="submit"]');
     try {
-        const respuesta = await PatitasUX.conCarga(boton, "Guardando...", () => fetch(`${URL_SERVICIO}/registrar`, {
-            method: "POST",
-            headers: { "Content-Type": "text/xml" },
-            body: xmlPayload
-        }));
-        if (!respuesta.ok) throw new Error(`HTTP ${respuesta.status}`);
-        servicioDisponible = true;
-    } catch (e) {
-        console.warn("Backend 8003 no disponible o CORS, guardando localmente.", e);
-    }
+        const resultado = propietarioEnEdicion
+            ? await PatitasAPI.actualizarPropietario({ dni, nombres, apellidos, telefono, email, direccion })
+            : await PatitasAPI.registrarPropietario({ dni, nombres, apellidos, telefono, email, direccion });
 
-    const index = propietarios.findIndex(p => p.dni === dni);
-    if (index >= 0) {
-        propietarios[index] = { ...propietarios[index], nombres, apellidos, telefono, email, direccion };
-    } else {
-        propietarios.unshift({ id: Date.now(), dni, nombres, apellidos, telefono, email, direccion });
-    }
+        const propietario = {
+            id: Date.now(),
+            dni,
+            nombres: resultado.nombres || nombres,
+            apellidos: resultado.apellidos || apellidos,
+            telefono,
+            email,
+            direccion: resultado.direccion || direccion
+        };
+        const index = propietarios.findIndex(p => p.dni === dni);
+        if (index >= 0) propietarios[index] = { ...propietarios[index], ...propietario };
+        else propietarios.unshift(propietario);
 
-    localStorage.setItem("vetcare_propietarios", JSON.stringify(propietarios));
-    limpiarFormulario();
-    renderizarTabla();
-    mostrarMensaje(
-        servicioDisponible ? "Propietario guardado en el servicio y en este navegador." : "Propietario guardado solo en este navegador; el servicio no confirmó el registro.",
-        servicioDisponible ? "exito" : "info"
-    );
+        localStorage.setItem("vetcare_propietarios", JSON.stringify(propietarios));
+        limpiarFormulario();
+        renderizarTabla();
+        mostrarMensaje(resultado.mensaje || "Propietario guardado correctamente.", "exito");
+    } catch (error) {
+        mostrarMensaje(error.message || "No se pudo verificar ni guardar el propietario.", "error");
+    }
 }
+
+async function buscarDniEnReniec() {
+    const dni = document.getElementById("dni").value.trim();
+    const estado = document.getElementById("estadoReniec");
+    if (!/^\d{8}$/.test(dni)) {
+        estado.textContent = "Ingresa un DNI de 8 dígitos.";
+        estado.style.color = "#b71c1c";
+        return;
+    }
+
+    const consulta = ++consultaReniecActual;
+    estado.textContent = "Consultando ReniecProxy...";
+    estado.style.color = "#0277bd";
+    try {
+        const persona = await PatitasAPI.consultarReniec(dni);
+        if (consulta !== consultaReniecActual || document.getElementById("dni").value.trim() !== dni) return;
+        if (persona.estado && persona.estado.toUpperCase() !== "ACTIVO") {
+            throw new Error("El DNI no tiene estado ACTIVO en RENIEC.");
+        }
+        document.getElementById("nombres").value = persona.nombres || "";
+        document.getElementById("apellidos").value = [
+            persona.apellidoPaterno,
+            persona.apellidoMaterno
+        ].filter(Boolean).join(" ") || persona.apellidos || "";
+        if (persona.direccion) document.getElementById("direccion").value = persona.direccion;
+        document.getElementById("nombres").readOnly = true;
+        document.getElementById("apellidos").readOnly = true;
+        dniVerificado = dni;
+        ultimaConsultaDni = dni;
+        estado.textContent = "Identidad verificada por RENIEC.";
+        estado.style.color = "#16834b";
+    } catch (error) {
+        if (consulta !== consultaReniecActual || document.getElementById("dni").value.trim() !== dni) return;
+        dniVerificado = "";
+        document.getElementById("nombres").readOnly = false;
+        document.getElementById("apellidos").readOnly = false;
+        estado.textContent = `${error.message}. Puedes corregir el DNI; el servicio no guardará identidades no verificadas.`;
+        estado.style.color = "#b71c1c";
+    }
+}
+
+document.getElementById("btnBuscarDni").addEventListener("click", buscarDniEnReniec);
+document.getElementById("dni").addEventListener("input", function() {
+    const dni = this.value.trim();
+    if (dniVerificado && dni !== dniVerificado) {
+        consultaReniecActual += 1;
+        document.getElementById("nombres").value = "";
+        document.getElementById("apellidos").value = "";
+        document.getElementById("direccion").value = "";
+        document.getElementById("nombres").readOnly = false;
+        document.getElementById("apellidos").readOnly = false;
+        dniVerificado = "";
+        document.getElementById("estadoReniec").textContent = "";
+    }
+    if (/^\d{8}$/.test(dni) && dni !== ultimaConsultaDni) {
+        ultimaConsultaDni = dni;
+        buscarDniEnReniec();
+    }
+});
+document.getElementById("dni").addEventListener("blur", function() {
+    if (/^\d{8}$/.test(this.value.trim()) && dniVerificado !== this.value.trim()) {
+        buscarDniEnReniec();
+    }
+});
 
 function editarPropietario(dni) {
     const p = propietarios.find(item => item.dni === dni);
@@ -215,6 +298,10 @@ function editarPropietario(dni) {
     document.getElementById("telefono").value = p.telefono;
     document.getElementById("email").value = p.email;
     document.getElementById("direccion").value = p.direccion || "";
+    document.getElementById("dni").readOnly = true;
+    document.getElementById("nombres").readOnly = false;
+    document.getElementById("apellidos").readOnly = false;
+    propietarioEnEdicion = true;
 
     document.getElementById("formTitle").textContent = "Editar propietario";
     document.getElementById("btnGuardar").textContent = "Actualizar datos";
@@ -232,12 +319,23 @@ function eliminarPropietario(dni) {
 
 function limpiarFormulario() {
     document.getElementById("formPropietario").reset();
+    document.getElementById("dni").readOnly = false;
+    document.getElementById("nombres").readOnly = false;
+    document.getElementById("apellidos").readOnly = false;
+    document.getElementById("estadoReniec").textContent = "";
+    dniVerificado = "";
+    ultimaConsultaDni = "";
+    propietarioEnEdicion = false;
     document.getElementById("formTitle").textContent = "Registrar propietario";
     document.getElementById("btnGuardar").textContent = "Guardar propietario";
 }
 
 function mostrarMensaje(texto, tipo) {
-    PatitasUX.toast(texto, tipo === "exito" ? "success" : "info");
+    const alerta = document.getElementById("mensajeAlerta");
+    alerta.textContent = texto;
+    alerta.style.display = "block";
+    alerta.style.color = tipo === "exito" ? "#16834b" : tipo === "error" ? "#b71c1c" : "#0277bd";
+    PatitasUX.toast(texto, tipo === "exito" ? "success" : tipo === "error" ? "error" : "info");
 }
 
 document.addEventListener("DOMContentLoaded", () => {

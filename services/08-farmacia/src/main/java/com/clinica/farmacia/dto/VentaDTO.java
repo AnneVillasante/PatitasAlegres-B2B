@@ -12,6 +12,9 @@ public class VentaDTO {
     private Integer idPropietario;
     private Integer idMascota;
     private Integer idReceta;
+    private String tipoComprobante;
+    private String documentoCliente;
+    private String clienteNombre;
 
     @JacksonXmlElementWrapper(useWrapping = false)
     @JacksonXmlProperty(localName = "item")
@@ -39,6 +42,30 @@ public class VentaDTO {
 
     public void setIdReceta(Integer idReceta) {
         this.idReceta = idReceta;
+    }
+
+    public String getTipoComprobante() {
+        return tipoComprobante;
+    }
+
+    public void setTipoComprobante(String tipoComprobante) {
+        this.tipoComprobante = tipoComprobante;
+    }
+
+    public String getDocumentoCliente() {
+        return documentoCliente;
+    }
+
+    public void setDocumentoCliente(String documentoCliente) {
+        this.documentoCliente = documentoCliente;
+    }
+
+    public String getClienteNombre() {
+        return clienteNombre;
+    }
+
+    public void setClienteNombre(String clienteNombre) {
+        this.clienteNombre = clienteNombre;
     }
 
     public List<ItemDTO> getItems() {

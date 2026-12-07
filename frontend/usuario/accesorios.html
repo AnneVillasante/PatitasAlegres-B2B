@@ -144,14 +144,19 @@
 
             <!-- Opción de caja para Recepcionista y Administrador -->
             <div id="panelCajaRecepcion" style="display:none; background: #f0f5f3; padding: 12px; border-radius: 8px; margin-bottom: 15px;">
-                <label for="dniComprador" style="font-size: 12px; margin-bottom: 4px;">DNI / Nombre del Cliente:</label>
-                <input type="text" id="dniComprador" placeholder="Ej. 72345678" style="margin-bottom: 8px; padding: 6px 10px; font-size: 12px;">
+                <label for="dniComprador" style="font-size: 12px; margin-bottom: 4px;">DNI del propietario (asociación de venta):</label>
+                <input type="text" id="dniComprador" inputmode="numeric" maxlength="8" placeholder="8 dígitos" style="margin-bottom: 8px; padding: 6px 10px; font-size: 12px;" required>
                 
+                <label for="documentoComprobante" style="font-size: 12px; margin-bottom: 4px;">DNI/RUC para el comprobante:</label>
+                <input type="text" id="documentoComprobante" inputmode="numeric" maxlength="11" placeholder="DNI de 8 o RUC de 11 dígitos" style="margin-bottom: 8px; padding: 6px 10px; font-size: 12px;" required>
+
+                <label for="nombreComprobante" style="font-size: 12px; margin-bottom: 4px;">Nombre / razón social:</label>
+                <input type="text" id="nombreComprobante" maxlength="150" placeholder="Nombre del cliente o empresa" style="margin-bottom: 8px; padding: 6px 10px; font-size: 12px;" required>
+
                 <label for="tipoComprobante" style="font-size: 12px; margin-bottom: 4px;">Comprobante de Venta:</label>
                 <select id="tipoComprobante" style="margin-bottom: 0; padding: 6px 10px; font-size: 12px;">
-                    <option value="BOLETA">Boleta Electrónica</option>
-                    <option value="FACTURA">Factura</option>
-                    <option value="TICKET">Ticket de Caja</option>
+                    <option value="BOLETA">Boleta Electrónica · DNI</option>
+                    <option value="FACTURA">Factura · RUC</option>
                 </select>
             </div>
 
@@ -175,6 +180,15 @@
             </div>
 
             <p id="mensaje" class="mensaje" role="status" aria-live="polite"></p>
+            <div id="resultadoComprobante" class="mensaje" role="status" aria-live="polite" hidden>
+                <p id="detalleComprobante"></p>
+                <button id="btnReintentarComprobante" type="button" onclick="reintentarComprobante()" hidden>
+                    Reintentar emisión SUNAT
+                </button>
+                <a id="linkPortalSunat" href="http://localhost:9002/" target="_blank" rel="noopener noreferrer" hidden>
+                    Abrir portal PseudoSUNAT
+                </a>
+            </div>
         </aside>
 
     </div>
@@ -186,9 +200,8 @@
 
 <script src="js/roles.js"></script>
 <script src="js/ux-helpers.js"></script>
+<script src="js/soa-api.js"></script>
 <script>
-    const API = "http://127.0.0.1:3000/api/productos";
-
     const PRODUCTOS_INICIALES = [
         { idProducto: 1, nombre: "Arnés Ergonómico Reflectivo", categoria: "Accesorios", precio: 45.00, stock: 12, descripcion: "Ajustable y acolchado para paseos seguros.", estado: "ACTIVO" },
         { idProducto: 2, nombre: "Croquetas Premium Salmón 3kg", categoria: "Alimentos", precio: 78.50, stock: 20, descripcion: "Rico en Omega 3 y 6 para pelaje brillante.", estado: "ACTIVO" },
@@ -201,6 +214,8 @@
     let productos = [];
     let carrito = [];
     let categoriaActual = "Todas";
+    let ventaPendienteId = null;
+    let ventaPagadaSinComprobanteId = null;
 
     document.addEventListener("DOMContentLoaded", () => {
         inicializarRolesUI("accesorios");
@@ -218,7 +233,7 @@
         if (rol === "RECEPCIONISTA" || rol === "ADMIN") {
             subtitulo.textContent = "Caja y Emisión de Ventas de Mostrador (3000)";
             panelCaja.style.display = "block";
-            btnCompra.textContent = "💳 Emitir Venta";
+            btnCompra.textContent = "💳 Registrar y confirmar pago en caja";
             tituloCarrito.textContent = "🛒 Orden de Venta en Caja";
         } else {
             subtitulo.textContent = "Todo para consentir a tu mascota · Modo Tienda";
@@ -230,18 +245,26 @@
 
     async function iniciarTienda() {
         try {
-            const [respuestaProductos, respuestaCategorias] =
-                await Promise.all([
-                    fetch(API),
-                    fetch(API + "/categorias")
-                ]);
-
-            if (!respuestaProductos.ok || !respuestaCategorias.ok) {
-                throw new Error("Error al consultar la API");
+            const respuesta = await PatitasAPI.listarProductosAccesorios();
+            const nodos = Array.from(respuesta.getElementsByTagName("*"))
+                .filter(elemento => elemento.localName === "item");
+            productos = nodos.map(nodo => {
+                const campo = nombre => PatitasAPI.getXmlValue(nodo, nombre);
+                return {
+                    idProducto: Number(campo("idProducto")),
+                    nombre: campo("nombre"),
+                    categoria: campo("categoria"),
+                    precio: Number(campo("precio")),
+                    stock: Number(campo("stock")),
+                    descripcion: campo("descripcion"),
+                    estado: campo("estado")
+                };
+            }).filter(producto => Number.isSafeInteger(producto.idProducto) && producto.nombre);
+            if (productos.length === 0) {
+                throw new Error("El proxy de ventas respondió sin productos");
             }
-
-            productos = await respuestaProductos.json();
-            const categorias = await respuestaCategorias.json();
+            const categorias = [...new Set(productos.map(producto => producto.categoria).filter(Boolean))]
+                .map((nombre, index) => ({ idCategoria: index + 1, nombre }));
 
             mostrarCategorias(categorias);
             mostrarProductos();
@@ -468,7 +491,7 @@
         });
     }
 
-    function comprar() {
+    async function comprar() {
         const mensaje = document.getElementById("mensaje");
 
         if (carrito.length === 0) {
@@ -477,26 +500,154 @@
             return;
         }
 
-        const totalSoles = document.getElementById("total").textContent;
         const rol = obtenerRolActual();
 
-        if (rol === "RECEPCIONISTA" || rol === "ADMIN") {
-            const cliente = document.getElementById("dniComprador").value.trim() || "Consumidor Final";
-            const tipoComp = document.getElementById("tipoComprobante").value;
-            const nroComp = `VTA-${new Date().getFullYear()}-${Math.floor(1000 + Math.random() * 9000)}`;
-
-            PatitasUX.toast("Venta preparada en caja", "warning",
-                `${tipoComp} ${nroComp} · ${cliente} · S/ ${totalSoles}. No se envió al servicio de ventas.`);
-        } else {
-            PatitasUX.toast("Pedido preparado", "warning",
-                `Total S/ ${totalSoles}. No se confirmó ni envió al servicio de tienda.`);
+        if (rol !== "RECEPCIONISTA" && rol !== "ADMIN") {
+            PatitasUX.toast(
+                "Compra no enviada",
+                "warning",
+                "El portal aún no tiene un flujo de pago para clientes. El carrito se conserva y no se creó una venta."
+            );
+            return;
         }
 
-        vaciarCarrito();
+        if (ventaPendienteId) {
+            await confirmarPagoAccesorios(ventaPendienteId);
+            return;
+        }
+
+        const dni = document.getElementById("dniComprador").value.trim();
+        const documento = document.getElementById("documentoComprobante").value.trim();
+        const nombre = document.getElementById("nombreComprobante").value.trim();
+        const tipo = document.getElementById("tipoComprobante").value;
+        const tipoDocumento = documento.length === 8 ? "BOLETA" :
+            documento.length === 11 ? "FACTURA" : "";
+
+        if (!/^\d{8}$/.test(dni) || !nombre ||
+            !tipoDocumento || tipoDocumento !== tipo ||
+            (tipo === "BOLETA" && !/^\d{8}$/.test(documento)) ||
+            (tipo === "FACTURA" && !/^\d{11}$/.test(documento))) {
+            PatitasUX.toast(
+                "Datos de venta incompletos",
+                "warning",
+                "Ingresa el DNI del propietario y los datos del comprobante: DNI para boleta o RUC para factura."
+            );
+            return;
+        }
+
+        const boton = document.getElementById("btnAccionCompra");
+        try {
+            const pedido = await PatitasUX.conCarga(boton, "Registrando venta por VentaProxy...", async () =>
+                PatitasAPI.crearVentaAccesorios({
+                    dni,
+                    documentoCliente: documento,
+                    clienteNombre: nombre,
+                    tipoComprobante: tipo,
+                    productos: carrito.map(item => ({
+                        idProducto: item.idProducto,
+                        cantidad: item.cantidad
+                    }))
+                })
+            );
+            ventaPendienteId = PatitasAPI.getXmlValue(pedido, "idVenta");
+            if (!/^[1-9]\d*$/.test(ventaPendienteId)) {
+                throw new Error("VentaProxy no devolvió un identificador de venta válido.");
+            }
+            await confirmarPagoAccesorios(ventaPendienteId);
+        } catch (error) {
+            mensaje.textContent = error.message;
+            PatitasUX.toast("No se pudo registrar la venta", "error", error.message);
+        }
+    }
+
+    async function confirmarPagoAccesorios(idVenta) {
+        const mensaje = document.getElementById("mensaje");
+        const boton = document.getElementById("btnAccionCompra");
+        try {
+            const respuesta = await PatitasUX.conCarga(boton, "Confirmando pago y comprobante...", async () =>
+                PatitasAPI.confirmarPagoAccesorios(idVenta)
+            );
+            ventaPendienteId = null;
+            vaciarCarrito();
+            mostrarResultadoComprobante(respuesta, idVenta);
+        } catch (error) {
+            try {
+                const actual = await PatitasAPI.consultarVentaAccesorios(idVenta);
+                if (PatitasAPI.getXmlValue(actual, "estado") === "PAGADA") {
+                    ventaPendienteId = null;
+                    vaciarCarrito();
+                    mostrarResultadoComprobante(actual, idVenta);
+                    return;
+                }
+            } catch (consultaError) {
+                console.error("No se pudo confirmar el estado de la venta:", consultaError);
+            }
+            mensaje.textContent = `La venta quedó pendiente de pago. Código ${idVenta}. ${error.message}`;
+            boton.textContent = `Reintentar pago de la venta ${idVenta}`;
+            PatitasUX.toast("Venta pendiente de pago", "warning", error.message);
+        }
+    }
+
+    function mostrarResultadoComprobante(datos, idVenta) {
+        const resultado = document.getElementById("resultadoComprobante");
+        const detalle = document.getElementById("detalleComprobante");
+        const reintentar = document.getElementById("btnReintentarComprobante");
+        const enlace = document.getElementById("linkPortalSunat");
+        const leerCampo = nombre => Array.from(datos.getElementsByTagName("*"))
+            .filter(elemento => elemento.localName === nombre)
+            .pop()?.textContent.trim() || "";
+        const comprobante = {
+            comprobante: leerCampo("comprobante") || leerCampo("comprobanteSunat"),
+            hashCdr: leerCampo("hashCdr"),
+            subtotal: leerCampo("subtotal"),
+            igv: leerCampo("igv"),
+            total: leerCampo("total")
+        };
+
+        resultado.hidden = false;
+        if (comprobante.comprobante && comprobante.hashCdr) {
+            detalle.textContent =
+                `Comprobante aceptado por PseudoSUNAT: ${comprobante.comprobante} · Subtotal S/ ${Number(comprobante.subtotal).toFixed(2)} · IGV S/ ${Number(comprobante.igv).toFixed(2)} · Total S/ ${Number(comprobante.total).toFixed(2)} · CDR ${comprobante.hashCdr}`;
+            resultado.dataset.state = "success";
+            enlace.hidden = false;
+            reintentar.hidden = true;
+            ventaPagadaSinComprobanteId = null;
+            document.getElementById("btnAccionCompra").textContent = "💳 Registrar y confirmar pago en caja";
+            PatitasUX.toast("Comprobante emitido", "success", comprobante.comprobante);
+        } else {
+            detalle.textContent = `Venta ${idVenta} pagada; el comprobante SUNAT aún no está confirmado. Puedes reintentar la emisión.`;
+            resultado.dataset.state = "warning";
+            enlace.hidden = true;
+            reintentar.hidden = false;
+            ventaPagadaSinComprobanteId = idVenta;
+            document.getElementById("btnAccionCompra").textContent = "💳 Registrar y confirmar pago en caja";
+            PatitasUX.toast("Comprobante pendiente", "warning", "La venta está pagada, pero no se confirmó el CDR.");
+        }
+    }
+
+    async function reintentarComprobante() {
+        if (!ventaPagadaSinComprobanteId) return;
+        const boton = document.getElementById("btnReintentarComprobante");
+        try {
+            const respuesta = await PatitasUX.conCarga(boton, "Reintentando emisión...", async () =>
+                PatitasAPI.reintentarComprobanteAccesorios(ventaPagadaSinComprobanteId)
+            );
+            mostrarResultadoComprobante(respuesta, ventaPagadaSinComprobanteId);
+        } catch (error) {
+            document.getElementById("detalleComprobante").textContent =
+                `No se pudo emitir el comprobante: ${error.message}`;
+            PatitasUX.toast("Emisión pendiente", "error", error.message);
+        }
     }
 
     document.getElementById("busqueda")
         .addEventListener("input", mostrarProductos);
+
+    document.getElementById("documentoComprobante").addEventListener("input", event => {
+        const documento = event.target.value.trim();
+        if (documento.length === 8) document.getElementById("tipoComprobante").value = "BOLETA";
+        else if (documento.length === 11) document.getElementById("tipoComprobante").value = "FACTURA";
+    });
 </script>
 
 </body>

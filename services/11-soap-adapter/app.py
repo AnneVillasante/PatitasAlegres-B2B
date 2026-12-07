@@ -1,8 +1,6 @@
 import os
 import json
 import requests
-import hashlib
-from datetime import datetime, timezone
 import xml.etree.ElementTree as ET
 from flask import Flask, request, Response, jsonify
 
@@ -127,7 +125,29 @@ def soap_dispatch(service):
                 },timeout=TIMEOUT)
                 return Response(external.content,status=external.status_code,content_type='text/xml; charset=utf-8')
             except requests.RequestException:
-                app.logger.warning('Proveedor externo %s no disponible; usando simulacion local',service)
+                app.logger.warning('Proveedor externo %s no disponible', service)
+                if service == 'reniec':
+                    envelope = ET.Element("{http://schemas.xmlsoap.org/soap/envelope/}Envelope")
+                    body = ET.SubElement(envelope, "{http://schemas.xmlsoap.org/soap/envelope/}Body")
+                    fault = ET.SubElement(body, "{http://schemas.xmlsoap.org/soap/envelope/}Fault")
+                    add_value(fault, "faultcode", "soapenv:Server")
+                    add_value(fault, "faultstring", "PseudoRENIEC no disponible; no se validó ningún DNI")
+                    ET.register_namespace("soapenv", "http://schemas.xmlsoap.org/soap/envelope/")
+                    return Response(
+                        ET.tostring(envelope, encoding="utf-8", xml_declaration=True),
+                        status=502,
+                        content_type="text/xml; charset=utf-8"
+                    )
+                if service == 'sunat':
+                    fault = ET.Element(f"{{{NS[service]}}}Fault")
+                    add_value(fault, "faultcode", "soapenv:Server")
+                    add_value(fault, "faultstring", "PseudoSUNAT no disponible; no se emitió ningún comprobante")
+                    ET.register_namespace('', NS[service])
+                    return Response(
+                        ET.tostring(fault, encoding="utf-8", xml_declaration=True),
+                        status=502,
+                        content_type="text/xml; charset=utf-8"
+                    )
         # AUTH: REST JSON contract, JWT operations.
         if service=='auth':
             if operation=='loginRequest':
@@ -142,7 +162,7 @@ def soap_dispatch(service):
                 return xml_response(service,'logoutResponse',b,st)
         # JAVA REGISTRO REST JSON.
         if service=='registro' and operation=='registrarUsuarioRequest':
-            st,b=call_json('POST',BASE[service]+'/api/registro', {k:d.get(k) for k in ('username','email','password')})
+            st,b=call_json('POST',BASE[service]+'/api/registro', {k:d.get(k) for k in ('username','email','password','dni')})
             return xml_response(service,'registrarUsuarioResponse',b,st)
         # SPRING MASCOTAS REST JSON.
         if service=='mascotas':
@@ -162,8 +182,22 @@ def soap_dispatch(service):
                 st,b=call_json('GET',BASE[service]+'/api/productos'); return xml_response(service,'listarProductosResponse',b,st)
             if operation=='iniciarVentaRequest':
                 items=d.get('item',[]); items=items if isinstance(items,list) else [items]
-                payload={"dni":d.get('dni'),"productos":[{"idProducto":x.get('idProducto'),"cantidad":x.get('cantidad')} for x in items if isinstance(x,dict)]}
+                payload={
+                    "dni":d.get('dni'),
+                    "documentoCliente":d.get('documentoCliente'),
+                    "clienteNombre":d.get('clienteNombre'),
+                    "tipoComprobante":d.get('tipoComprobante'),
+                    "productos":[{"idProducto":x.get('idProducto'),"cantidad":x.get('cantidad')} for x in items if isinstance(x,dict)]
+                }
                 st,b=call_json('POST',BASE[service]+'/api/ventas',payload); return xml_response(service,'iniciarVentaResponse',b,st)
+            if operation=='confirmarPagoRequest':
+                venta_id=d.get('idVenta')
+                st,b=call_json('PATCH',BASE[service]+'/api/ventas/'+str(venta_id)+'/pagar')
+                return xml_response(service,'confirmarPagoResponse',b,st)
+            if operation=='emitirComprobanteRequest':
+                venta_id=d.get('idVenta')
+                st,b=call_json('POST',BASE[service]+'/api/ventas/'+str(venta_id)+'/comprobante')
+                return xml_response(service,'emitirComprobanteResponse',b,st)
             if operation=='listarVentasRequest':
                 st,b=call_json('GET',BASE[service]+'/api/ventas'); return xml_response(service,'listarVentasResponse',b,st)
             if operation=='consultarVentaRequest':
@@ -180,6 +214,17 @@ def soap_dispatch(service):
                 op.tag='iniciarVentaRequest'
                 st,node=call_xml('POST',BASE[service]+'/farmacia/ventas/iniciar',op)
                 return rename_xml_response(service,operation,node,st)
+            if operation=='consultarVentaFarmaciaRequest':
+                codigo=d.get('codigoVenta')
+                if not codigo: return error(service,operation,400,'codigoVenta es obligatorio')
+                r=requests.get(
+                    BASE[service]+'/farmacia/ventas/'+str(codigo),
+                    headers={'Accept':'application/xml'},
+                    timeout=TIMEOUT
+                )
+                try: node=ET.fromstring(r.content)
+                except ET.ParseError: node=ET.Element('respuesta'); node.text=r.text
+                return rename_xml_response(service,operation,node,r.status_code)
         # XML-native PHP and Flask services.
         xml_routes={
             'propietarios': {'registrarPropietarioRequest':'registrar','consultarPropietarioRequest':'consultar','listarPropietariosRequest':'listar','actualizarPropietarioRequest':'actualizar','eliminarPropietarioRequest':'eliminar'},
@@ -202,18 +247,6 @@ def soap_dispatch(service):
                 url=BASE[service]+'/notificaciones/enviar'
             st,node=call_xml('POST',url,op)
             return rename_xml_response(service,operation,node,st)
-        # SIMULACIONES LOCALES, sin conexión a plataformas oficiales.
-        if service=='reniec' and operation=='consultarDniRequest':
-            dni=str(d.get('dni',''))
-            if len(dni)!=8 or not dni.isdigit(): return error(service,operation,400,'DNI debe tener 8 dígitos')
-            demo={
-                '71234567':{'dni':dni,'nombres':'SUEMY ANNE KATRINA','apellidos':'VILLASANTE VILLASANTE','estado':'ACTIVO','ubigeo':'040101'},
-                '45678912':{'dni':dni,'nombres':'CARLOS ALBERTO','apellidos':'MENDOZA QUISPE','estado':'ACTIVO','ubigeo':'040109'},
-                '12345678':{'dni':dni,'nombres':'MARIA FERNANDA','apellidos':'TORRES LOPEZ','estado':'ACTIVO','ubigeo':'150101'},
-                '00000000':{'dni':dni,'nombres':'CIUDADANO','apellidos':'OBSERVADO PRUEBA','estado':'RESTRINGIDO','ubigeo':'000000'}
-            }
-            if dni not in demo: return xml_response(service,'consultarDniResponse',{'encontrado':'false','mensaje':'DNI no encontrado en el padrón simulado'},404)
-            return xml_response(service,'consultarDniResponse',{'encontrado':'true',**demo[dni],'fuente':'SIMULACION LOCAL - NO OFICIAL'},200)
         if service=='sunat' and operation=='consultarRucRequest':
             ruc=str(d.get('ruc',''))
             if len(ruc)!=11 or not ruc.isdigit(): return error(service,operation,400,'RUC debe tener 11 dígitos')
@@ -224,25 +257,6 @@ def soap_dispatch(service):
             }
             if ruc not in demo: return xml_response(service,'consultarRucResponse',{'encontrado':'false','mensaje':'RUC no encontrado en el padrón simulado'},404)
             return xml_response(service,'consultarRucResponse',{'encontrado':'true',**demo[ruc],'fuente':'SIMULACION LOCAL - NO OFICIAL'},200)
-        if service=='sunat' and operation=='EmitirComprobanteRequest':
-            tipo=str(d.get('tipo','BOLETA')).upper()
-            try:
-                total=float(d.get('total','0'))
-            except (TypeError,ValueError):
-                total=0
-            if total<=0: return error(service,operation,400,'total debe ser mayor que cero')
-            subtotal=round(total/1.18,2)
-            igv=round(total-subtotal,2)
-            es_factura=tipo=='FACTURA'
-            serie='F001' if es_factura else 'B001'
-            numero=123456 if es_factura else 654321
-            comprobante=f'{serie}-{numero:06d}'
-            hash_cdr=hashlib.sha256(f'{comprobante}-{datetime.now(timezone.utc).isoformat()}'.encode()).hexdigest()[:16].upper()
-            return xml_response(service,'EmitirComprobanteResponse',{
-                'aceptado':'true','comprobante':comprobante,'subtotal':subtotal,
-                'igv':igv,'total':round(total,2),'hashCdr':hash_cdr,
-                'mensaje':f'Comprobante {comprobante} aceptado por PseudoSUNAT'
-            },201)
         return error(service,operation,501,f'Operación {operation} no implementada o no disponible en el backend')
     except requests.RequestException as exc:
         return error(service,operation if 'operation' in locals() else 'soapRequest',502,f'Backend no disponible: {exc.__class__.__name__}')

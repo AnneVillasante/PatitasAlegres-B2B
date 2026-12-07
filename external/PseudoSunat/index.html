@@ -86,6 +86,13 @@
         </div>
         <button class="primary" type="submit">Enviar a SUNAT y Generar CDR</button>
       </form>
+      <h3>Consultar comprobante emitido</h3>
+      <form id="lookupCpeForm" class="grid">
+        <select id="lookupSerie" aria-label="Serie del comprobante"><option>B001</option><option>F001</option></select>
+        <input id="lookupNumero" inputmode="numeric" pattern="[0-9]{6,8}" minlength="6" maxlength="8" placeholder="Correlativo (6 a 8 dígitos)" required>
+        <button class="primary" type="submit">Consultar</button>
+      </form>
+      <p id="lookupResult" class="muted" role="status" aria-live="polite"></p>
       <table>
         <thead><tr><th>Comprobante</th><th>Tipo</th><th>Cliente / Doc</th><th>Subtotal</th><th>IGV (18%)</th><th>Total (S/)</th><th>Fecha</th><th>Estado SUNAT</th></tr></thead>
         <tbody id="receipts"></tbody>
@@ -209,6 +216,22 @@
         await loadData();
       } catch (error) {
         message.textContent = error.message;
+      }
+    });
+
+    document.getElementById("lookupCpeForm").addEventListener("submit", async (event) => {
+      event.preventDefault();
+      const serie = document.getElementById("lookupSerie").value;
+      const numero = document.getElementById("lookupNumero").value.trim();
+      const result = document.getElementById("lookupResult");
+      try {
+        const response = await requestJson(
+          `/api/sunat/comprobantes/${encodeURIComponent(serie)}/${encodeURIComponent(numero)}`
+        );
+        const comprobante = response.data;
+        result.textContent = `${comprobante.comprobante} · ${comprobante.cliente.nombre} (${comprobante.cliente.documento}) · Total S/ ${Number(comprobante.montos.total).toFixed(2)} · ACEPTADO`;
+      } catch (error) {
+        result.textContent = error.message;
       }
     });
   </script>
