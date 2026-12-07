@@ -243,7 +243,7 @@ El código HTTP 200/201 confirma respuesta satisfactoria; 400/401/404 puede indi
 
 ## 11. Solución de problemas
 
-**WSO2 no llega a Auth/Personal:** Auth debe escuchar en `0.0.0.0` (ya corregido en este ZIP), no solo en `127.0.0.1`. El adaptador escucha en `0.0.0.0:8099`. Comprueba `docker exec clinica-wso2mi sh -lc "curl -i http://host.docker.internal:8099/health"`.
+**WSO2 no llega a Auth/Personal:** Auth debe escuchar en `0.0.0.0` (ya corregido en este ZIP), no solo en `127.0.0.1`. El adaptador escucha en `0.0.0.0:8099`. Comprueba `docker exec clinica-wso2mi sh -lc "curl -i http://soap-adapter:8099/health"`.
 
 **MySQL 1045:** revisa nombre de variable (DB_PASSWORD o DB_PASS según servicio), usuario, contraseña y grants en `database/DB_users.sql`.
 

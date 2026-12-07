@@ -74,15 +74,26 @@
     mysql -u root -p < database/seed-data.sql
     ```
 
-    3. Para infraestructura Docker:
+    3. Para levantar el ecosistema en Docker, copia el `.env.example` de cada
+    microservicio que lo incluya a `.env` y configura las credenciales requeridas
+    (las de base de datos deben coincidir con `database/DB_users.sql`). Compose
+    inicializa las bases de datos solo cuando el volumen MySQL está vacío; no
+    ejecutes antes los SQL manuales de la alternativa local.
+
+    El contenedor WSO2 MI existente debe seguir conectado a la red Compose
+    `patitasalegres-b2b-main_clinica-net`. Levanta los servicios y el frontend:
 
     ```powershell
-    docker compose up -d
+    docker compose up --build -d
     docker compose ps
     ```
 
-    4. Levanta los microservicios siguiendo [MANUAL_INICIO.md](MANUAL_INICIO.md).
-    5. Ejecuta la verificacion:
+    La interfaz queda disponible en `http://localhost:8088`; el puerto `8080`
+    sigue reservado para Registro. No uses `docker compose down -v` si deseas
+    conservar los datos de MySQL.
+
+    Para la alternativa local, levanta los microservicios siguiendo
+    [MANUAL_INICIO.md](MANUAL_INICIO.md). Ejecuta la verificacion:
 
     ```powershell
     powershell -ExecutionPolicy Bypass -File .\scripts\check-status.ps1
