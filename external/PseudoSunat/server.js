@@ -2,6 +2,7 @@ const express = require("express");
 const cors = require("cors");
 const crypto = require("crypto");
 const xml2js = require("xml2js");
+const path = require("path");
 
 const app = express();
 app.use(cors());
@@ -109,6 +110,69 @@ app.get("/api/sunat/ruc/:ruc", (req, res) => {
   res.json({ encontrado:true, datos:empresa });
 });
 
+app.get("/", (_req, res) => {
+  res.sendFile(path.join(__dirname, "index.html"));
+});
+
+app.get("/api/sunat/datos", (_req, res) => {
+  res.json({
+    contribuyentes: Object.values(padron),
+    comprobantes: comprobantesEmitidos.map((cdr) => {
+      const [serie, numero] = cdr.comprobante.split("-");
+      return {
+        id: cdr.comprobante,
+        tipo: serie === "F001" ? "FACTURA" : "BOLETA",
+        serie,
+        numero,
+        documentoCliente: cdr.cliente.documento,
+        cliente: cdr.cliente.nombre,
+        subtotal: cdr.montos.subtotal,
+        igv: cdr.montos.igv,
+        total: cdr.montos.total,
+        fecha: cdr.fechaEmision,
+        estadoSunat: cdr.aceptado ? "ACEPTADO (CDR OK)" : "RECHAZADO"
+      };
+    })
+  });
+});
+
+app.post("/api/sunat/ruc", (req, res) => {
+  const { ruc, razonSocial, direccion, estado, condicion } = req.body || {};
+  if (typeof ruc !== "string" || !/^\d{11}$/.test(ruc) || typeof razonSocial !== "string" || !razonSocial.trim()) {
+    return res.status(400).json({ error: "El RUC (11 dígitos) y la Razón Social son obligatorios." });
+  }
+  if (padron[ruc]) {
+    return res.status(409).json({ error: `El RUC ${ruc} ya existe en SUNAT.` });
+  }
+
+  const nuevoRuc = {
+    ruc,
+    razonSocial: razonSocial.trim().toUpperCase(),
+    direccion: typeof direccion === "string" && direccion.trim() ? direccion.trim() : "AV. EJERCITO 101 - AREQUIPA",
+    estado: typeof estado === "string" && estado.trim() ? estado.trim().toUpperCase() : "ACTIVO",
+    condicion: typeof condicion === "string" && condicion.trim() ? condicion.trim().toUpperCase() : "HABIDO"
+  };
+  padron[ruc] = nuevoRuc;
+
+  res.status(201).json({ mensaje: "RUC registrado en SUNAT", data: nuevoRuc });
+});
+
+app.post("/api/sunat/comprobante", (req, res) => {
+  const { tipo, documentoCliente, cliente, total } = req.body || {};
+  const montoTotal = Number(total);
+  if (typeof documentoCliente !== "string" || !documentoCliente.trim() ||
+      typeof cliente !== "string" || !cliente.trim() || !Number.isFinite(montoTotal) || montoTotal <= 0) {
+    return res.status(400).json({ error: "Documento, cliente y un monto total mayor que cero son obligatorios." });
+  }
+
+  try {
+    const cdr = emitir(tipo, montoTotal, documentoCliente.trim(), cliente.trim());
+    res.status(201).json({ mensaje: "Comprobante aceptado por SUNAT", data: cdr });
+  } catch (error) {
+    res.status(400).json({ error: error.message });
+  }
+});
+
 app.post("/api/sunat/comprobantes", (req, res) => {
   try {
     const items = Array.isArray(req.body.items) ? req.body.items : [];
@@ -131,7 +195,7 @@ app.post("/ws/sunat", async (req, res) => {
       if (!empresa) {
         return res.status(404).send(`<soapenv:Envelope xmlns:soapenv="http://schemas.xmlsoap.org/soap/envelope/" xmlns:sun="http://clinica.com/sunat"><soapenv:Body><sun:consultarRucResponse><sun:encontrado>false</sun:encontrado><sun:mensaje>RUC ${escapeXml(ruc)} no registrado en SUNAT</sun:mensaje></sun:consultarRucResponse></soapenv:Body></soapenv:Envelope>`);
       }
-      return res.status(200).send(`<soapenv:Envelope xmlns:soapenv="http://schemas.xmlsoap.org/soap/envelope/" xmlns:sun="http://clinica.com/sunat"><soapenv:Body><sun:consultarRucResponse><sun:encontrado>true</sun:encontrado><sun:ruc>${empresa.ruc}</sun:ruc><sun:razonSocial>${escapeXml(empresa.razonSocial)}</sun:razonSocial><sun:estado>${empresa.estado}</sun:estado><sun:condicion>${empresa.condicion}</sun:condicion><sun:direccion>${escapeXml(empresa.direccion)}</sun:direccion></sun:consultarRucResponse></soapenv:Body></soapenv:Envelope>`);
+      return res.status(200).send(`<soapenv:Envelope xmlns:soapenv="http://schemas.xmlsoap.org/soap/envelope/" xmlns:sun="http://clinica.com/sunat"><soapenv:Body><sun:consultarRucResponse><sun:encontrado>true</sun:encontrado><sun:ruc>${empresa.ruc}</sun:ruc><sun:razonSocial>${escapeXml(empresa.razonSocial)}</sun:razonSocial><sun:estado>${escapeXml(empresa.estado)}</sun:estado><sun:condicion>${escapeXml(empresa.condicion)}</sun:condicion><sun:direccion>${escapeXml(empresa.direccion)}</sun:direccion></sun:consultarRucResponse></soapenv:Body></soapenv:Envelope>`);
     }
 
     const tipo = findValue(parsed, "tipo") || "BOLETA";

@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>VetCare | Personal Médico Veterinario</title>
-    <link rel="stylesheet" href="css/estilos.css">
+    <link rel="stylesheet" href="css/base.css">
 </head>
 
 <body>
@@ -125,6 +125,7 @@
 </footer>
 
 <script src="js/roles.js"></script>
+<script src="js/ux-helpers.js"></script>
 <script>
 const URL_SERVICIO = "http://localhost:8005/veterinarios";
 
@@ -194,6 +195,7 @@ function cambiarEstado(id, nuevoEstado) {
     v.estado = nuevoEstado;
     localStorage.setItem("vetcare_veterinarios", JSON.stringify(veterinarios));
     renderizarTabla();
+    PatitasUX.toast("Disponibilidad actualizada", "success", `${v.nombres} ${v.apellidos}: ${nuevoEstado}.`);
 }
 
 async function guardarVeterinario(event) {
@@ -223,15 +225,11 @@ async function guardarVeterinario(event) {
     localStorage.setItem("vetcare_veterinarios", JSON.stringify(veterinarios));
     document.getElementById("formVeterinario").reset();
     renderizarTabla();
-    mostrarMensaje(`Dr(a). ${nombres} ${apellidos} registrado satisfactoriamente.`, "exito");
+    mostrarMensaje(`Dr(a). ${nombres} ${apellidos} añadido a los datos de este navegador.`, "exito");
 }
 
 function mostrarMensaje(texto, tipo) {
-    const box = document.getElementById("mensajeAlerta");
-    box.textContent = texto;
-    box.style.display = "block";
-    box.className = tipo === "exito" ? "mensaje mensaje-exito" : "mensaje mensaje-info";
-    setTimeout(() => { box.style.display = "none"; }, 3500);
+    PatitasUX.toast(texto, tipo === "exito" ? "success" : "info");
 }
 
 document.addEventListener("DOMContentLoaded", () => {

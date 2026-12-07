@@ -1,0 +1,51 @@
+.farmacia-document-status {
+    margin: 8px 0 14px;
+    padding: 9px 11px;
+    border-radius: 7px;
+    background: #f3f5f4;
+    color: var(--vet-muted);
+    font-size: 12px;
+}
+
+.farmacia-document-status[data-state="checking"] {
+    background: #fff7e6;
+    color: #76520d;
+}
+
+.farmacia-document-status[data-state="online"] {
+    background: #eaf7ee;
+    color: #176b42;
+}
+
+.farmacia-document-status[data-state="warning"],
+.farmacia-document-status[data-state="error"] {
+    background: #fff7e6;
+    color: #76520d;
+}
+
+.farmacia-result {
+    margin-top: 15px;
+    padding: 12px;
+    border: 1px solid #b7e8d0;
+    border-radius: 7px;
+    background: #e1f5eb;
+    color: #176b42;
+    font-size: 13px;
+}
+
+.farmacia-result p {
+    margin: 6px 0 0;
+    font-size: 12.5px;
+}
+
+.farmacia-result[data-state="error"] {
+    border-color: #f0c4bd;
+    background: #fff0ef;
+    color: #a12b25;
+}
+
+.farmacia-result[data-state="warning"] {
+    border-color: #f2d89b;
+    background: #fff7e6;
+    color: #76520d;
+}

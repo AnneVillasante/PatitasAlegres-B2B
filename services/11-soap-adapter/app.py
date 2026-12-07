@@ -131,7 +131,7 @@ def soap_dispatch(service):
         # AUTH: REST JSON contract, JWT operations.
         if service=='auth':
             if operation=='loginRequest':
-                payload={"email":d.get("email") or d.get("username"),"password":d.get("password"),"rol":d.get("rol")}
+                payload={"email":d.get("email") or d.get("username"),"password":d.get("password")}
                 st,b=call_json('POST',BASE['auth']+'/login',payload)
                 return xml_response(service,'loginResponse',b,st)
             if operation=='validarTokenRequest':

@@ -4,7 +4,8 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>VetCare | Farmacia y Medicamentos</title>
-    <link rel="stylesheet" href="css/estilos.css">
+    <link rel="stylesheet" href="css/base.css">
+    <link rel="stylesheet" href="css/farmacia-soa.css">
 
     <style>
         .item-orden {
@@ -53,7 +54,7 @@
 <header class="encabezado">
     <div>
         <h1>🐾 VetCare</h1>
-        <p id="subtituloFarmacia">Dispensación de fármacos y recetas veterinarias</p>
+        <p id="subtituloFarmacia">Consulta de medicamentos y órdenes de farmacia</p>
     </div>
     <div class="acciones">
         <a href="dashboard.html" class="btn-header">← Volver al Panel</a>
@@ -71,6 +72,7 @@
         <section class="panel">
             <h2 id="tituloCatalogo">Catálogo de medicamentos</h2>
             <p id="descCatalogo">Explora los fármacos disponibles en almacén y añádelos a la receta médica.</p>
+            <p id="estadoCatalogo" class="ux-service-status" role="status" aria-live="polite">Mostrando catálogo de referencia; verificando conexión con farmacia...</p>
 
             <div style="display: flex; gap: 10px; margin-bottom: 15px; flex-wrap: wrap;">
                 <input type="search" id="buscadorFarmacos" placeholder="Buscar medicamento o código..." style="flex: 1; min-width: 200px; margin-bottom: 0;" oninput="filtrarFarmacos()">
@@ -113,14 +115,32 @@
             <form id="formVenta" onsubmit="procesarVentaFarmacia(event)">
                 <!-- Campos exclusivos de Recepcionista y Administrador -->
                 <div id="camposRecepcion">
-                    <label for="idPropietario">DNI o ID del Propietario *</label>
-                    <input type="text" id="idPropietario" placeholder="Ej. 72345678">
+                    <label for="idPropietario">ID numérico del Propietario *</label>
+                    <input type="number" id="idPropietario" min="1" step="1" required placeholder="Ej. 24">
 
-                    <label for="idMascota">Nombre o ID del Paciente *</label>
-                    <input type="text" id="idMascota" placeholder="Ej. Max">
+                    <label for="idMascota">ID numérico del Paciente *</label>
+                    <input type="number" id="idMascota" min="1" step="1" required placeholder="Ej. 4">
 
-                    <label for="idReceta">N° de Receta Médica</label>
-                    <input type="number" id="idReceta" placeholder="Ej. 1042">
+                    <label for="idReceta">ID de Receta (si ya está registrada)</label>
+                    <input type="number" id="idReceta" min="1" step="1" placeholder="Ej. 1042">
+
+                    <label for="tipoComprobante">Tipo de documento para consulta</label>
+                    <select id="tipoComprobante">
+                        <option value="BOLETA">Boleta · DNI</option>
+                        <option value="FACTURA">Factura · RUC</option>
+                    </select>
+
+                    <label for="documentoComprobante">DNI o RUC</label>
+                    <input type="text" id="documentoComprobante" inputmode="numeric" autocomplete="off" placeholder="Ingresa DNI (8) o RUC (11)">
+                    <button type="button" class="btn-secundario" id="btnValidarDocumento" onclick="validarClienteComprobante()">
+                        Consultar PseudoRENIEC / PseudoSUNAT
+                    </button>
+                    <p id="estadoDocumentoComprobante" class="farmacia-document-status" role="status" aria-live="polite">
+                        La consulta es simulada y no emite un comprobante.
+                    </p>
+                    <p id="avisoRegistroReceta" class="farmacia-document-status" hidden>
+                        No hay un endpoint disponible para registrar recetas. Los medicamentos seleccionados no se guardarán como receta clínica.
+                    </p>
                 </div>
 
                 <!-- Campo de cliente si es necesario -->
@@ -145,9 +165,9 @@
                 </div>
             </form>
 
-            <div id="resultadoVenta" style="display: none; margin-top: 15px; padding: 12px; background: #e1f5eb; border: 1px solid #b7e8d0; border-radius: 7px;">
-                <strong id="tituloResultado" style="color: #176b42; font-size: 14px;">✅ ¡Orden Procesada!</strong>
-                <p id="detalleResultado" style="margin: 6px 0 0; font-size: 12.5px; color: #176b42;"></p>
+            <div id="resultadoVenta" class="farmacia-result" role="status" aria-live="polite" hidden>
+                <strong id="tituloResultado"></strong>
+                <p id="detalleResultado"></p>
             </div>
         </aside>
 
@@ -159,9 +179,9 @@
 </footer>
 
 <script src="js/roles.js"></script>
+<script src="js/ux-helpers.js"></script>
+<script src="js/soa-api.js"></script>
 <script>
-const URL_SERVICIO = "http://127.0.0.1:8008/farmacia";
-
 const CATALOGO_DEFAULT = [
     { id: 1, codigo: "MED-001", nombre: "Amoxicilina + Ác. Clavulánico", categoria: "Antibióticos", presentacion: "Caja 20 comprimidos 250mg", stock: 45, precio: 38.50, ventaLibre: false },
     { id: 2, codigo: "MED-002", nombre: "Meloxicam Gotas 0.5%", categoria: "Antiinflamatorios", presentacion: "Frasco gotero 10ml", stock: 22, precio: 29.00, ventaLibre: true },
@@ -179,34 +199,127 @@ let itemsOrden = [];
 document.addEventListener("DOMContentLoaded", () => {
     inicializarRolesUI("farmacia");
     configurarModoSegunRol();
+    aplicarHandoffFarmacia();
     renderizarCatalogo(catalogoActivo);
     cargarProductosDesdeServicio();
 });
 
 async function cargarProductosDesdeServicio() {
+    const estado = document.getElementById("estadoCatalogo");
     try {
-        const resp = await fetch(`${URL_SERVICIO}/productos`);
-        if (resp.ok) {
-            const xmlText = await resp.text();
-            const parser = new DOMParser();
-            const xmlDoc = parser.parseFromString(xmlText, "text/xml");
-            const prodsXml = Array.from(xmlDoc.querySelectorAll("producto"));
-            if (prodsXml.length > 0) {
-                catalogoActivo = prodsXml.map(p => ({
-                    id: parseInt(p.querySelector("idProducto")?.textContent || "0", 10),
-                    codigo: p.querySelector("codigo")?.textContent || "",
-                    nombre: p.querySelector("nombre")?.textContent || "",
-                    categoria: "Fármaco",
-                    presentacion: p.querySelector("presentacion")?.textContent || "Estándar",
-                    stock: parseInt(p.querySelector("stock")?.textContent || "0", 10),
-                    precio: parseFloat(p.querySelector("precio")?.textContent || "0"),
-                    ventaLibre: p.querySelector("requiereReceta")?.textContent === "false"
-                }));
-                renderizarCatalogo(catalogoActivo);
-            }
+        const { document: xmlDoc } = await PatitasAPI.requestXml(
+            `${SOA_CONFIG.SERVICES.farmacia}/farmacia/productos`
+        );
+        const prodsXml = Array.from(xmlDoc.getElementsByTagName("*"))
+            .filter(element => element.localName === "producto");
+        if (prodsXml.length > 0) {
+            catalogoActivo = prodsXml.map(p => ({
+                id: parseInt(PatitasAPI.getXmlValue(p, "idProducto") || "0", 10),
+                codigo: PatitasAPI.getXmlValue(p, "codigo"),
+                nombre: PatitasAPI.getXmlValue(p, "nombre"),
+                categoria: "Fármaco",
+                presentacion: PatitasAPI.getXmlValue(p, "presentacion") || "Estándar",
+                stock: parseInt(PatitasAPI.getXmlValue(p, "stock") || "0", 10),
+                precio: parseFloat(PatitasAPI.getXmlValue(p, "precio") || "0"),
+                ventaLibre: PatitasAPI.getXmlValue(p, "requiereReceta") === "false"
+            }));
+            renderizarCatalogo(catalogoActivo);
+            estado.dataset.state = "online";
+            estado.textContent = "Catálogo actualizado desde el servicio de farmacia.";
+        } else {
+            estado.dataset.state = "error";
+            estado.textContent = "El servicio respondió sin productos; se mantiene el catálogo de referencia.";
         }
-    } catch (e) {
-        console.warn("Fallo carga en vivo de farmacia desde MySQL (8008), usando catálogo local:", e);
+    } catch (error) {
+        estado.dataset.state = "error";
+        estado.textContent = `Farmacia no está disponible; se muestra el catálogo de referencia y el stock no está confirmado. ${error.message}`;
+    }
+}
+
+function aplicarHandoffFarmacia() {
+    const parametros = new URLSearchParams(window.location.search);
+    const propietarioId = parametros.get("propietarioId") || "";
+    const mascotaId = parametros.get("mascotaId") || "";
+    const tipo = String(parametros.get("tipo") || "").toUpperCase();
+    const documentoUrl = String(parametros.get("doc") || "").trim();
+    const idPropietario = document.getElementById("idPropietario");
+    const idMascota = document.getElementById("idMascota");
+    const tipoComprobante = document.getElementById("tipoComprobante");
+    const documento = document.getElementById("documentoComprobante");
+    const estado = document.getElementById("estadoDocumentoComprobante");
+
+    if (/^[1-9]\d*$/.test(propietarioId)) idPropietario.value = propietarioId;
+    if (/^[1-9]\d*$/.test(mascotaId)) idMascota.value = mascotaId;
+    if (tipo === "BOLETA" || tipo === "FACTURA") tipoComprobante.value = tipo;
+    if (/^\d{8}$/.test(documentoUrl) || /^\d{11}$/.test(documentoUrl)) {
+        documento.value = documentoUrl;
+        if (!tipo) tipoComprobante.value = documentoUrl.length === 11 ? "FACTURA" : "BOLETA";
+    }
+
+    if (parametros.has("doc")) {
+        parametros.delete("doc");
+        const query = parametros.toString();
+        try {
+            window.history.replaceState(
+                null,
+                "",
+                `${window.location.pathname}${query ? `?${query}` : ""}${window.location.hash}`
+            );
+        } catch (error) {
+            estado.dataset.state = "warning";
+            estado.textContent = "El documento se leyó, pero el navegador no permitió retirarlo de la URL.";
+        }
+    }
+
+    let handoff = null;
+    try {
+        const almacenado = sessionStorage.getItem("vetcare_farmacia_handoff");
+        sessionStorage.removeItem("vetcare_farmacia_handoff");
+        if (almacenado) handoff = JSON.parse(almacenado);
+    } catch (error) {
+        estado.dataset.state = "warning";
+        estado.textContent = "No se pudo recuperar el documento transferido; ingrésalo manualmente.";
+    }
+
+    const handoffVigente = handoff &&
+        String(handoff.propietarioId) === String(propietarioId) &&
+        Number.isFinite(Number(handoff.creadoEn)) &&
+        Date.now() - Number(handoff.creadoEn) < 5 * 60 * 1000;
+    if (!documento.value && handoffVigente && /^\d{8}$/.test(String(handoff.dni || ""))) {
+        documento.value = handoff.dni;
+        validarClienteComprobante();
+    } else if (documento.value) {
+        validarClienteComprobante();
+    } else if (propietarioId || mascotaId) {
+        estado.textContent = "Paciente precargado. Ingresa el DNI o RUC para consultar el padrón simulado.";
+    }
+}
+
+async function validarClienteComprobante() {
+    const tipo = document.getElementById("tipoComprobante").value;
+    const documento = document.getElementById("documentoComprobante").value.trim();
+    const estado = document.getElementById("estadoDocumentoComprobante");
+    const boton = document.getElementById("btnValidarDocumento");
+    estado.dataset.state = "checking";
+    estado.textContent = `Consultando ${tipo === "FACTURA" ? "PseudoSUNAT" : "PseudoRENIEC"}...`;
+    boton.disabled = true;
+
+    try {
+        const resultado = tipo === "FACTURA"
+            ? await PatitasAPI.consultarSunat(documento)
+            : await PatitasAPI.consultarReniec(documento);
+        const nombre = tipo === "FACTURA"
+            ? resultado.razonSocial
+            : `${resultado.nombres || ""} ${resultado.apellidos || ""}`.trim();
+        const fuente = resultado.fuente || "Respuesta del servicio Pseudo";
+        const simulada = /SIMULACION|NO OFICIAL/i.test(fuente);
+        estado.dataset.state = simulada ? "warning" : "online";
+        estado.textContent = `${nombre || "Documento encontrado"} · ${fuente}. Esta consulta no emite un comprobante.`;
+    } catch (error) {
+        estado.dataset.state = "error";
+        estado.textContent = `No se pudo validar el documento: ${error.message}`;
+    } finally {
+        boton.disabled = false;
     }
 }
 
@@ -221,36 +334,45 @@ function configurarModoSegunRol() {
     const camposCli = document.getElementById("camposCliente");
     const btnProcesar = document.getElementById("btnProcesarFarmacia");
     const subItems = document.getElementById("subtituloItems");
+    const avisoReceta = document.getElementById("avisoRegistroReceta");
+    const camposRecepcionControles = camposRecep.querySelectorAll("input, select, button");
 
     if (rol === "CLIENTE") {
-        subtitulo.textContent = "Farmacia Veterinaria · Modo Tienda y Compra Libre";
+        subtitulo.textContent = "Farmacia Veterinaria · Catálogo y carrito";
         titCat.textContent = "Medicamentos y productos de salud";
         descCat.textContent = "Explora suplementos, antiparasitarios y tratamientos de venta libre para tu mascota.";
         titDer.textContent = "🛒 Mi carrito de farmacia";
-        descDer.textContent = "Revisa los fármacos seleccionados y genera tu solicitud de compra.";
+        descDer.textContent = "Revisa los productos seleccionados. Este portal aún no confirma compras para clientes.";
         camposRecep.style.display = "none";
+        camposRecepcionControles.forEach(control => { control.disabled = true; });
         camposCli.style.display = "block";
         subItems.textContent = "Productos en tu pedido:";
         btnProcesar.textContent = "🛍️ Realizar Pedido de Farmacia";
+        btnProcesar.disabled = false;
     } else if (rol === "MEDICO") {
         subtitulo.textContent = "Vademécum Clínico y Consulta de Fármacos";
         titCat.textContent = "Vademécum Farmacéutico";
         descCat.textContent = "Consulta de principios activos, dosis y disponibilidad de fármacos para prescripción médica.";
         titDer.textContent = "🩺 Prescripción para Consulta";
-        descDer.textContent = "Añade los medicamentos a sugerir en la receta de la historia clínica.";
+        descDer.textContent = "Consulta y selecciona medicamentos; el servicio actual no registra recetas clínicas.";
         camposRecep.style.display = "block";
         camposCli.style.display = "none";
-        btnProcesar.textContent = "Generar Prescripción";
+        avisoReceta.hidden = false;
+        subItems.textContent = "Selección temporal de medicamentos:";
+        btnProcesar.textContent = "Registro de receta no disponible";
+        btnProcesar.disabled = true;
     } else {
         // RECEPCIONISTA / ADMIN
-        subtitulo.textContent = "Emisión de Ventas y Dispensación de Recetas (8008)";
+        subtitulo.textContent = "Farmacia · Inicio de órdenes (8008)";
         titCat.textContent = "Catálogo de Medicamentos en Almacén";
         descCat.textContent = "Fármacos disponibles para venta directa o despacho de receta médica.";
-        titDer.textContent = "📋 Dispensar Receta y Emitir Venta";
-        descDer.textContent = "Ingresa los datos del paciente y emite el despacho con el microservicio SOA.";
+        titDer.textContent = "📋 Iniciar orden de farmacia";
+        descDer.textContent = "La orden queda pendiente de pago; este servicio no emite comprobantes.";
         camposRecep.style.display = "block";
+        camposRecepcionControles.forEach(control => { control.disabled = false; });
         camposCli.style.display = "none";
-        btnProcesar.textContent = "💳 Procesar Venta (XML SOA)";
+        btnProcesar.textContent = "Iniciar orden (XML SOA)";
+        btnProcesar.disabled = false;
     }
 }
 
@@ -309,7 +431,7 @@ function agregarItem(idProducto) {
     const itemExistente = itemsOrden.find(item => item.idProducto === idProducto);
     if (itemExistente) {
         if (itemExistente.cantidad >= p.stock) {
-            alert("No hay suficiente stock disponible de este fármaco.");
+            PatitasUX.toast("Stock insuficiente", "warning", "No puedes añadir más unidades de este fármaco.");
             return;
         }
         itemExistente.cantidad++;
@@ -319,7 +441,8 @@ function agregarItem(idProducto) {
             nombre: p.nombre,
             precio: p.precio,
             cantidad: 1,
-            maxStock: p.stock
+            maxStock: p.stock,
+            ventaLibre: p.ventaLibre
         });
     }
 
@@ -332,7 +455,7 @@ function cambiarCantidadItem(idProducto, cambio) {
 
     const nuevaCant = item.cantidad + cambio;
     if (nuevaCant > item.maxStock) {
-        alert("Stock máximo alcanzado.");
+        PatitasUX.toast("Stock máximo alcanzado", "warning", "No quedan más unidades disponibles en este catálogo.");
         return;
     }
 
@@ -353,7 +476,7 @@ function eliminarItem(idProducto) {
 function vaciarItems() {
     itemsOrden = [];
     renderizarItemsOrden();
-    document.getElementById("resultadoVenta").style.display = "none";
+    document.getElementById("resultadoVenta").hidden = true;
 }
 
 function renderizarItemsOrden() {
@@ -395,25 +518,51 @@ async function procesarVentaFarmacia(event) {
     event.preventDefault();
 
     if (itemsOrden.length === 0) {
-        alert("Agrega al menos un medicamento a la orden antes de procesar.");
+        PatitasUX.toast("La orden está vacía", "info", "Añade al menos un medicamento antes de continuar.");
         return;
     }
 
     const rol = obtenerRolActual();
     const totalCalculado = itemsOrden.reduce((acc, i) => acc + (i.precio * i.cantidad), 0);
-    const codigoGenerado = `DISP-${new Date().getFullYear()}-${Math.floor(1000 + Math.random() * 9000)}`;
+    const resultado = document.getElementById("resultadoVenta");
+    const tituloResultado = document.getElementById("tituloResultado");
+    const detalleResultado = document.getElementById("detalleResultado");
 
     if (rol === "CLIENTE") {
-        const cliente = document.getElementById("nombreClienteFarmacia").value.trim() || "Cliente Registrado";
-        alert(`🎉 ¡Pedido de Farmacia Realizado!\n\nCódigo de Pedido: ${codigoGenerado}\nContacto: ${cliente}\nTotal: S/ ${totalCalculado.toFixed(2)}\n\nPuedes recoger tu pedido en la farmacia de la clínica o solicitar delivery.`);
-        vaciarItems();
+        resultado.hidden = false;
+        resultado.dataset.state = "warning";
+        tituloResultado.textContent = "Pedido no enviado";
+        detalleResultado.textContent = "Este rol no tiene un endpoint de compra conectado. El carrito se conserva y no se generó una orden.";
+        PatitasUX.toast("Pedido no enviado", "warning", "El carrito se conserva; no se generó una orden en el servicio.");
         return;
     }
 
-    // Para RECEPCIONISTA / ADMIN / MEDICO:
-    const idPropietario = document.getElementById("idPropietario").value.trim() || 1;
-    const idMascota = document.getElementById("idMascota").value.trim() || 1;
-    const idReceta = document.getElementById("idReceta").value.trim() || 10;
+    if (rol === "MEDICO") {
+        resultado.hidden = false;
+        resultado.dataset.state = "warning";
+        tituloResultado.textContent = "Receta clínica no registrada";
+        detalleResultado.textContent = "El catálogo permite consultar medicamentos, pero el backend no expone un endpoint para crear recetas.";
+        PatitasUX.toast("Receta no registrada", "warning", "No se envió una venta ni se guardó una receta clínica.");
+        return;
+    }
+
+    const idPropietario = Number(document.getElementById("idPropietario").value);
+    const idMascota = Number(document.getElementById("idMascota").value);
+    const recetaIngresada = document.getElementById("idReceta").value.trim();
+    const idReceta = recetaIngresada ? Number(recetaIngresada) : null;
+    if (!Number.isInteger(idPropietario) || idPropietario <= 0 ||
+        !Number.isInteger(idMascota) || idMascota <= 0) {
+        PatitasUX.toast("Datos de paciente incompletos", "warning", "Ingresa los IDs numéricos válidos del propietario y la mascota.");
+        return;
+    }
+    if (recetaIngresada && (!Number.isInteger(idReceta) || idReceta <= 0)) {
+        PatitasUX.toast("ID de receta inválido", "warning", "Ingresa un ID de receta positivo o deja el campo vacío.");
+        return;
+    }
+    if (itemsOrden.some(item => !item.ventaLibre) && !idReceta) {
+        PatitasUX.toast("Falta una receta registrada", "warning", "Los medicamentos seleccionados requieren una receta; indica su ID antes de iniciar la venta.");
+        return;
+    }
 
     const xmlItems = itemsOrden.map(i => `
         <item>
@@ -424,34 +573,41 @@ async function procesarVentaFarmacia(event) {
 
     const xmlPayload = `
         <iniciarVentaRequest>
-            <idPropietario>${parseInt(idPropietario) || 1}</idPropietario>
-            <idMascota>${parseInt(idMascota) || 1}</idMascota>
-            <idReceta>${parseInt(idReceta) || 10}</idReceta>
+            <idPropietario>${idPropietario}</idPropietario>
+            <idMascota>${idMascota}</idMascota>
+            ${idReceta ? `<idReceta>${idReceta}</idReceta>` : ""}
             ${xmlItems}
         </iniciarVentaRequest>
     `;
 
+    const boton = document.getElementById("btnProcesarFarmacia");
     try {
-        await fetch(`${URL_SERVICIO}/ventas/iniciar`, {
-            method: "POST",
-            headers: { 
-                "Content-Type": "application/xml",
-                "Accept": "application/xml"
-            },
-            body: xmlPayload
-        });
-    } catch (e) {
-        console.warn("Backend 8008 no disponible o CORS, procesando localmente.");
+        const respuesta = await PatitasUX.conCarga(boton, "Iniciando orden...", async () =>
+            PatitasAPI.requestXml(`${SOA_CONFIG.SERVICES.farmacia}/farmacia/ventas/iniciar`, {
+                method: "POST",
+                body: xmlPayload
+            })
+        );
+        const codigoVenta = PatitasAPI.getXmlValue(respuesta.document, "codigoVenta");
+        const estadoVenta = PatitasAPI.getXmlValue(respuesta.document, "estado") || "PENDIENTE_PAGO";
+        const mensaje = PatitasAPI.getXmlValue(respuesta.document, "mensaje") ||
+            "La orden fue iniciada y queda pendiente de pago.";
+
+        itemsOrden = [];
+        renderizarItemsOrden();
+        document.getElementById("formVenta").reset();
+        resultado.hidden = false;
+        resultado.dataset.state = "success";
+        tituloResultado.textContent = `Orden iniciada · ${estadoVenta}`;
+        detalleResultado.textContent = `${codigoVenta ? `Código ${codigoVenta}. ` : ""}${mensaje} Total estimado: S/ ${totalCalculado.toFixed(2)}. No se ha emitido un comprobante.`;
+        PatitasUX.toast("Orden iniciada", "success", `${codigoVenta ? `${codigoVenta} · ` : ""}Pendiente de pago.`);
+    } catch (error) {
+        resultado.hidden = false;
+        resultado.dataset.state = "error";
+        tituloResultado.textContent = "No se pudo iniciar la orden";
+        detalleResultado.textContent = error.message;
+        PatitasUX.toast("No se pudo iniciar la orden", "error", error.message);
     }
-
-    const resBox = document.getElementById("resultadoVenta");
-    const det = document.getElementById("detalleResultado");
-    resBox.style.display = "block";
-    det.innerHTML = `Código: <strong>${codigoGenerado}</strong><br>Paciente: ${idMascota} · Receta N° ${idReceta}<br>Total Dispensado: <strong>S/ ${totalCalculado.toFixed(2)}</strong>`;
-
-    itemsOrden = [];
-    renderizarItemsOrden();
-    document.getElementById("formVenta").reset();
 }
 </script>
 

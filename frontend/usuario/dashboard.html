@@ -4,7 +4,9 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>VetCare | Panel de Control & Base de Datos</title>
-    <link rel="stylesheet" href="css/estilos.css">
+    <link rel="stylesheet" href="css/base.css">
+    <link rel="stylesheet" href="css/dashboard-agenda.css">
+    <link rel="stylesheet" href="css/dashboard-soa.css">
 
     <style>
         /* ============================================================
@@ -351,6 +353,43 @@
             </div>
         </div>
 
+        <section id="soaMonitorDetalle" class="panel soa-monitor" aria-labelledby="tituloMonitorSOA" hidden>
+            <div class="soa-monitor-header">
+                <div>
+                    <h2 id="tituloMonitorSOA">Estado de servicios SOA</h2>
+                    <p>Disponibilidad de servicios clínicos e integraciones externas.</p>
+                </div>
+                <button type="button" class="btn-secundario btn-sm" onclick="verificarServiciosSOA()">
+                    Actualizar estado
+                </button>
+            </div>
+            <ul class="soa-service-list" id="listaServiciosSOA" aria-live="polite">
+                <li class="soa-service" data-service="reniec" data-state="checking"><span>PseudoRENIEC</span><strong>Verificando...</strong></li>
+                <li class="soa-service" data-service="sunat" data-state="checking"><span>PseudoSUNAT</span><strong>Verificando...</strong></li>
+                <li class="soa-service" data-service="farmacia" data-state="checking"><span>08-Farmacia</span><strong>Verificando...</strong></li>
+                <li class="soa-service" data-service="citas" data-state="checking"><span>07-Citas</span><strong>Verificando...</strong></li>
+                <li class="soa-service" data-service="venta" data-state="checking"><span>06-Accesorios</span><strong>Verificando...</strong></li>
+            </ul>
+            <p class="soa-monitor-updated" id="estadoActualizacionSOA" role="status">Comprobando servicios...</p>
+        </section>
+        <p id="soaAccessWarning" class="soa-access-warning" role="status" hidden>
+            Advertencia: el monitoreo detallado de servicios SOA está disponible únicamente para el perfil Administrador.
+        </p>
+
+        <section id="agendaConsultorioDashboard" class="panel agenda-consultorio-dashboard" hidden aria-labelledby="tituloAgendaDashboard">
+            <div class="agenda-dashboard-header">
+                <div>
+                    <h2 id="tituloAgendaDashboard">Agenda del consultorio</h2>
+                    <p>Próximas citas confirmadas o pendientes durante los siguientes siete días.</p>
+                </div>
+                <a href="citas.html" class="btn-vetcare">Abrir agenda</a>
+            </div>
+            <p id="estadoAgendaDashboard" class="agenda-dashboard-status" data-state="local" role="status">
+                Consultando agenda...
+            </p>
+            <ol id="listaAgendaDashboard" class="agenda-dashboard-list"></ol>
+        </section>
+
         <section>
             <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; margin-bottom: 10px;">
                 <h2 id="tituloModulos" style="color: var(--vet-primary); margin: 0;">Módulos habilitados para tu rol</h2>
@@ -540,6 +579,8 @@
 <!-- SCRIPTS DEL SISTEMA -->
 <script src="js/roles.js"></script>
 <script src="js/database-manager.js"></script>
+<script src="js/ux-helpers.js"></script>
+<script src="js/soa-api.js"></script>
 
 <script>
     // ============================================================
@@ -568,11 +609,14 @@
             icono: "📅",
             titulo: "Citas Médicas",
             tituloCliente: "Mis Citas Médicas",
+            tituloMedico: "Agenda del Consultorio",
             desc: "Programación de consultas, confirmación de horarios y agenda médica.",
             descCliente: "Historial de citas pasadas y formulario para solicitar nueva atención.",
+            descMedico: "Consulta las citas del día y próximos turnos; filtra por periodo, estado y veterinario.",
             url: "citas.html",
             btnTexto: "Gestionar Agenda",
-            btnTextoCliente: "Ver / Solicitar Citas"
+            btnTextoCliente: "Ver / Solicitar Citas",
+            btnTextoMedico: "Abrir agenda médica"
         },
         historial: {
             icono: "🩺",
@@ -602,7 +646,7 @@
             icono: "💊",
             titulo: "Farmacia",
             tituloCliente: "Farmacia Veterinaria",
-            desc: "Dispensación de fármacos, emisión de recetas y control de stock de medicamentos.",
+            desc: "Catálogo de fármacos, control de stock e inicio de órdenes pendientes de pago.",
             descCliente: "Catálogo de medicamentos libres, vitaminas y antiparasitarios con carrito de compra.",
             url: "farmacia.html",
             btnTexto: "Dispensar Recetas",
@@ -627,16 +671,79 @@
         }
     };
 
+    const SONDEOS_SOA = [
+        {
+            id: "reniec",
+            url: `${SOA_CONFIG.SERVICES.reniec}/health`
+        },
+        {
+            id: "sunat",
+            url: `${SOA_CONFIG.SERVICES.sunat}/health`
+        },
+        {
+            id: "farmacia",
+            url: `${SOA_CONFIG.SERVICES.farmacia}/farmacia/productos`
+        },
+        {
+            id: "citas",
+            url: `${SOA_CONFIG.SERVICES.citas}/citas/consultar`,
+            options: {
+                method: "POST",
+                headers: { "Content-Type": "application/xml; charset=utf-8" },
+                body: "<consultarCitaRequest><codigo_cita>SOA-HEALTH-CHECK</codigo_cita></consultarCitaRequest>"
+            }
+        },
+        {
+            id: "venta",
+            url: `${SOA_CONFIG.SERVICES.venta}/api/salud`
+        }
+    ];
+    let sondeoSOAEnCurso = false;
+
     document.addEventListener("DOMContentLoaded", () => {
         inicializarRolesUI("dashboard");
         renderizarDashboardPorRol();
-        inicializarGestorBD();
+        if (obtenerRolActual() === "ADMIN") {
+            verificarServiciosSOA();
+            window.setInterval(verificarServiciosSOA, 30000);
+        }
+        const inicializacionGestor = inicializarGestorBD().catch(error => {
+            console.error("No se pudo inicializar el gestor de base de datos.", error);
+        });
+        if (obtenerRolActual() === "MEDICO") {
+            inicializacionGestor.then(() => cargarAgendaConsultorioDashboard());
+        }
 
         // Si la URL tiene #db, abrir automáticamente la pestaña de base de datos
         if (window.location.hash === "#db") {
             cambiarPestana("db");
         }
     });
+
+    async function verificarServiciosSOA() {
+        if (obtenerRolActual() !== "ADMIN" || sondeoSOAEnCurso) return;
+        sondeoSOAEnCurso = true;
+        document.getElementById("estadoActualizacionSOA").textContent = "Comprobando servicios...";
+
+        try {
+            await Promise.all(SONDEOS_SOA.map(async servicio => {
+                const tarjeta = document.querySelector(`[data-service="${servicio.id}"]`);
+                if (!tarjeta) return;
+                tarjeta.dataset.state = "checking";
+                tarjeta.querySelector("strong").textContent = "Verificando...";
+
+                const resultado = await PatitasAPI.checkService(servicio.url, servicio.options || {});
+                tarjeta.dataset.state = resultado.available ? "online" : "error";
+                tarjeta.querySelector("strong").textContent = resultado.available
+                    ? `Responde · HTTP ${resultado.status} · ${resultado.ms} ms`
+                    : "Servicio detenido / no disponible";
+            }));
+            document.getElementById("estadoActualizacionSOA").textContent =
+                `Última comprobación: ${new Date().toLocaleTimeString("es-PE")}.`;
+        } finally {
+            sondeoSOAEnCurso = false;
+        }
+    }
 
     // Cambiar entre Pestaña 1 (Módulos) y Pestaña 2 (BD)
     function cambiarPestana(pestana) {
@@ -668,8 +775,11 @@
         const tituloEl = document.getElementById("tituloBienvenida");
         const descEl = document.getElementById("descripcionRol");
         const badgeEl = document.getElementById("badgePerfilActivo");
+        const esAdmin = rol === "ADMIN";
 
         badgeEl.textContent = `${config.icono} Perfil: ${config.nombre}`;
+        document.getElementById("soaMonitorDetalle").hidden = !esAdmin;
+        document.getElementById("soaAccessWarning").hidden = esAdmin;
 
         if (rol === "ADMIN") {
             tituloEl.textContent = "👑 Panel de Administración Total";
@@ -698,9 +808,16 @@
             if (!modInfo) return;
 
             const esCliente = (rol === "CLIENTE");
-            const titulo = (esCliente && modInfo.tituloCliente) ? modInfo.tituloCliente : modInfo.titulo;
-            const desc = (esCliente && modInfo.descCliente) ? modInfo.descCliente : modInfo.desc;
-            const btnTexto = (esCliente && modInfo.btnTextoCliente) ? modInfo.btnTextoCliente : modInfo.btnTexto;
+            const esMedico = (rol === "MEDICO");
+            const titulo = esMedico && modInfo.tituloMedico
+                ? modInfo.tituloMedico
+                : (esCliente && modInfo.tituloCliente) ? modInfo.tituloCliente : modInfo.titulo;
+            const desc = esMedico && modInfo.descMedico
+                ? modInfo.descMedico
+                : (esCliente && modInfo.descCliente) ? modInfo.descCliente : modInfo.desc;
+            const btnTexto = esMedico && modInfo.btnTextoMedico
+                ? modInfo.btnTextoMedico
+                : (esCliente && modInfo.btnTextoCliente) ? modInfo.btnTextoCliente : modInfo.btnTexto;
 
             const card = document.createElement("div");
             card.className = "tarjeta-servicio";
@@ -721,12 +838,118 @@
 
         const citas = VetcareDB.getTableData("citas");
         if (citas) document.getElementById("dashTotalCitas").textContent = citas.length;
+        if (rol === "MEDICO") {
+            document.querySelector("#statCitasBox span").textContent = "📅 Citas próximas (7 días)";
+            document.getElementById("agendaConsultorioDashboard").hidden = false;
+            document.getElementById("dashTotalCitas").textContent = "…";
+        }
 
         const propietarios = VetcareDB.getTableData("propietarios");
         if (propietarios) document.getElementById("dashTotalPropietarios").textContent = propietarios.length;
 
         const vets = VetcareDB.getTableData("veterinarios");
         if (vets) document.getElementById("dashTotalVets").textContent = vets.length;
+    }
+
+    async function cargarAgendaConsultorioDashboard() {
+        const lista = document.getElementById("listaAgendaDashboard");
+        const indicador = document.getElementById("estadoAgendaDashboard");
+        const seccion = document.getElementById("agendaConsultorioDashboard");
+        const hoy = fechaAgendaDashboardISO(new Date());
+        const limite = new Date();
+        limite.setDate(limite.getDate() + 6);
+        const fechaLimite = fechaAgendaDashboardISO(limite);
+
+        seccion.hidden = false;
+        lista.replaceChildren();
+        indicador.textContent = "Consultando agenda y referencias de pacientes...";
+        indicador.dataset.state = "local";
+
+        try {
+            const conexiones = [];
+            VetcareDB.isLive = false;
+            const citas = await VetcareDB.fetchTableData("citas");
+            conexiones.push(VetcareDB.isLive);
+            VetcareDB.isLive = false;
+            const veterinarios = await VetcareDB.fetchTableData("veterinarios");
+            conexiones.push(VetcareDB.isLive);
+            VetcareDB.isLive = false;
+            const mascotas = await VetcareDB.fetchTableData("mascotas");
+            conexiones.push(VetcareDB.isLive);
+
+            const usuario = leerUsuarioDashboard();
+            const veterinarioSesion = veterinarios.find(item =>
+                (usuario.id && String(item.id_usuario || "") === String(usuario.id)) ||
+                (usuario.email && String(item.email || "").toLowerCase() === String(usuario.email).toLowerCase())
+            );
+            const citasProximas = citas.filter(cita => {
+                const fecha = String(cita.fecha || "").slice(0, 10);
+                const estado = String(cita.estado || "").toUpperCase();
+                const estadoActivo = estado === "PENDIENTE" || estado === "CONFIRMADA";
+                const esVeterinarioSesion = Boolean(veterinarioSesion) &&
+                    String(cita.id_veterinario) === String(veterinarioSesion.id_veterinario || veterinarioSesion.id);
+                return fecha >= hoy && fecha <= fechaLimite && estadoActivo && esVeterinarioSesion;
+            }).sort((a, b) => {
+                const ordenA = `${String(a.fecha || "").slice(0, 10)} ${String(a.hora || "")}`;
+                const ordenB = `${String(b.fecha || "").slice(0, 10)} ${String(b.hora || "")}`;
+                return ordenA.localeCompare(ordenB);
+            });
+
+            document.getElementById("dashTotalCitas").textContent = citasProximas.length;
+            const mascotaPorId = new Map(mascotas.map(item => [
+                String(item.id_mascota || item.id),
+                item.nombre || `Mascota #${item.id_mascota || item.id}`
+            ]));
+
+            citasProximas.slice(0, 5).forEach(cita => {
+                const elemento = document.createElement("li");
+                elemento.className = "agenda-dashboard-item";
+                const resumen = document.createElement("strong");
+                const idMascota = String(cita.id_mascota || "");
+                const nombreMascota = mascotaPorId.get(idMascota) || `Mascota #${idMascota || "sin asignar"}`;
+                resumen.textContent = `${String(cita.fecha || "").slice(0, 10)} · ${String(cita.hora || "").slice(0, 5)} · ${nombreMascota}`;
+                const detalle = document.createElement("small");
+                detalle.textContent = `${cita.motivo || "Cita médica"} · ${String(cita.estado || "PENDIENTE").toLowerCase()}`;
+                elemento.append(resumen, detalle);
+                lista.appendChild(elemento);
+            });
+
+            if (!citasProximas.length) {
+                const vacio = document.createElement("li");
+                vacio.className = "agenda-dashboard-empty";
+                vacio.textContent = "No hay citas pendientes o confirmadas en los próximos siete días.";
+                lista.appendChild(vacio);
+            }
+
+            indicador.dataset.state = conexiones.every(Boolean) ? "online" : "local";
+            indicador.textContent = conexiones.every(Boolean)
+                ? "Agenda actualizada desde los servicios de datos existentes."
+                : "Mostrando datos locales o de demostración; no se pudo confirmar la sincronización.";
+            if (!veterinarioSesion) {
+                indicador.dataset.state = "error";
+                indicador.textContent = "No hay una ficha de veterinario vinculada a esta cuenta; no se muestran citas de otros profesionales.";
+            }
+        } catch (error) {
+            document.getElementById("dashTotalCitas").textContent = "—";
+            indicador.dataset.state = "error";
+            indicador.textContent = `No se pudo consultar la agenda: ${error.message}`;
+        }
+    }
+
+    function fechaAgendaDashboardISO(fecha) {
+        const anio = fecha.getFullYear();
+        const mes = String(fecha.getMonth() + 1).padStart(2, "0");
+        const dia = String(fecha.getDate()).padStart(2, "0");
+        return `${anio}-${mes}-${dia}`;
+    }
+
+    function leerUsuarioDashboard() {
+        try {
+            return JSON.parse(localStorage.getItem("vetcare_usuario") || "{}");
+        } catch (error) {
+            console.error("No se pudo leer el usuario de la sesión.", error);
+            return {};
+        }
     }
 
     // ============================================================
@@ -1083,6 +1306,7 @@
             div.appendChild(input);
             container.appendChild(div);
         });
+        PatitasUX.enlazarValidacion();
     }
 
     async function guardarRegistroCrud(e) {
@@ -1103,6 +1327,8 @@
             }
         });
 
+        const botonGuardar = document.getElementById("btnGuardarCrud");
+        PatitasUX.setLoading(botonGuardar, true, "Guardando...");
         try {
             if (registroEnEdicionId) {
                 await VetcareDB.updateRecord(tablaActivaNombre, registroEnEdicionId, record);
@@ -1113,10 +1339,13 @@
             cerrarModalCrud();
             await seleccionarTabla(tablaActivaNombre);
             renderizarDashboardPorRol(); // Actualiza contadores si aplica
+            PatitasUX.toast("Cambios guardados", "success", `Se actualizó la tabla ${config.label}.`);
         } catch (err) {
             const errBox = document.getElementById("mensajeErrorFormulario");
-            errBox.textContent = err.message;
+            errBox.textContent = err instanceof Error ? err.message : "No se pudo guardar el registro.";
             errBox.style.display = "block";
+        } finally {
+            PatitasUX.setLoading(botonGuardar, false);
         }
     }
 
@@ -1143,13 +1372,19 @@
     async function ejecutarEliminacion() {
         if (!registroAEliminarId) return;
 
+        const botonEliminar = document.getElementById("btnConfirmarEliminarAccion");
+        PatitasUX.setLoading(botonEliminar, true, "Eliminando...");
         try {
             await VetcareDB.deleteRecord(tablaActivaNombre, registroAEliminarId);
             cerrarModalEliminar();
             await seleccionarTabla(tablaActivaNombre);
             renderizarDashboardPorRol();
+            PatitasUX.toast("Registro eliminado", "success", `Se eliminó correctamente de ${config.label}.`);
         } catch (err) {
-            alert(err.message);
+            PatitasUX.toast("No se pudo eliminar el registro", "error",
+                err instanceof Error ? err.message : "Inténtalo nuevamente.");
+        } finally {
+            PatitasUX.setLoading(botonEliminar, false);
         }
     }
 
@@ -1211,7 +1446,7 @@
         const config = VetcareDB.getTableConfig(tablaActivaNombre);
         const data = VetcareDB.getTableData(tablaActivaNombre);
         if (!data || data.length === 0) {
-            alert("No hay registros para exportar.");
+            PatitasUX.toast("No hay datos para exportar", "info", "La tabla seleccionada está vacía.");
             return;
         }
 
@@ -1241,6 +1476,7 @@
             VetcareDB.resetTable(tablaActivaNombre);
             seleccionarTabla(tablaActivaNombre);
             renderizarDashboardPorRol();
+            PatitasUX.toast("Datos de muestra restablecidos", "success", `Tabla: ${config.label}.`);
         }
     }
 </script>

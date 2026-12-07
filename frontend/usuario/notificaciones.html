@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>VetCare | Servicio de Notificaciones</title>
-    <link rel="stylesheet" href="css/estilos.css">
+    <link rel="stylesheet" href="css/base.css">
 </head>
 
 <body>
@@ -121,6 +121,7 @@
 </footer>
 
 <script src="js/roles.js"></script>
+<script src="js/ux-helpers.js"></script>
 <script>
 const URL_SERVICIO = "http://localhost:8010/notificaciones";
 
@@ -181,7 +182,7 @@ function renderizarTabla(lista = notificaciones) {
                 <div style="font-size: 11.5px; color: #5b6663;">Tipo: ${n.tipo}</div>
             </td>
             <td><span style="font-size: 12px; color: #5b6663;">${n.fecha}</span></td>
-            <td><span class="badge-estado badge-activo">${n.estado}</span></td>
+            <td><span class="badge-estado ${n.estado === "Enviado" ? "badge-activo" : "badge-pendiente"}">${n.estado}</span></td>
         </tr>
     `).join("");
 }
@@ -215,14 +216,18 @@ async function enviarNotificacion(event) {
         </enviarNotificacionRequest>
     `;
 
+    let servicioDisponible = false;
+    const boton = document.querySelector('#formNotif button[type="submit"]');
     try {
-        await fetch(`${URL_SERVICIO}/enviar`, {
+        const respuesta = await PatitasUX.conCarga(boton, "Enviando...", () => fetch(`${URL_SERVICIO}/enviar`, {
             method: "POST",
             headers: { "Content-Type": "application/xml" },
             body: xmlPayload
-        });
+        }));
+        if (!respuesta.ok) throw new Error(`HTTP ${respuesta.status}`);
+        servicioDisponible = true;
     } catch (e) {
-        console.warn("Backend 8010 no disponible o CORS, guardando localmente.");
+        console.warn("Backend 8010 no disponible o CORS, guardando localmente.", e);
     }
 
     const fechaHora = new Date().toLocaleString("es-PE", { dateStyle: "short", timeStyle: "short" });
@@ -234,13 +239,18 @@ async function enviarNotificacion(event) {
         tipo,
         asunto,
         fecha: fechaHora,
-        estado: "Entregado"
+        estado: servicioDisponible ? "Enviado" : "Solo local"
     });
 
     localStorage.setItem("vetcare_notificaciones", JSON.stringify(notificaciones));
     document.getElementById("formNotif").reset();
     renderizarTabla();
-    mostrarMensaje(`¡Correo enviado con éxito! Código: ${nuevoCodigo}`, "exito");
+    mostrarMensaje(
+        servicioDisponible
+            ? `Notificación aceptada por el servicio. Código: ${nuevoCodigo}`
+            : `Notificación guardada solo en este navegador. No se confirmó el envío. Código: ${nuevoCodigo}`,
+        servicioDisponible ? "exito" : "info"
+    );
 }
 
 function consultarPorCodigo() {
@@ -248,7 +258,7 @@ function consultarPorCodigo() {
     const resBox = document.getElementById("resultadoConsulta");
 
     if (!cod) {
-        alert("Ingresa un código para consultar.");
+        PatitasUX.toast("Falta el código", "info", "Escribe un código antes de consultar.");
         return;
     }
 
@@ -258,20 +268,16 @@ function consultarPorCodigo() {
     if (local) {
         resBox.style.background = "#e1f5eb";
         resBox.style.color = "#176b42";
-        resBox.innerHTML = `✅ Notificación encontrada: <strong>${local.codigo}</strong><br>Destino: ${local.destino}<br>Estado: <strong>${local.estado}</strong> (${local.fecha})`;
+        resBox.textContent = `Notificación encontrada: ${local.codigo} · Destino: ${local.destino} · Estado: ${local.estado} (${local.fecha})`;
     } else {
         resBox.style.background = "#fbeae8";
         resBox.style.color = "#b83c3c";
-        resBox.innerHTML = `❌ No se encontró ninguna notificación con el código <strong>${cod}</strong>.`;
+        resBox.textContent = `No se encontró ninguna notificación con el código ${cod}.`;
     }
 }
 
 function mostrarMensaje(texto, tipo) {
-    const box = document.getElementById("mensajeAlerta");
-    box.textContent = texto;
-    box.style.display = "block";
-    box.className = tipo === "exito" ? "mensaje mensaje-exito" : "mensaje mensaje-info";
-    setTimeout(() => { box.style.display = "none"; }, 3500);
+    PatitasUX.toast(texto, tipo === "exito" ? "success" : "info");
 }
 
 document.addEventListener("DOMContentLoaded", () => {

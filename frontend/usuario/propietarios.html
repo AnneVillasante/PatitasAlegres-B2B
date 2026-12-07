@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>VetCare | Gestión de Propietarios</title>
-    <link rel="stylesheet" href="css/estilos.css">
+    <link rel="stylesheet" href="css/base.css">
 </head>
 
 <body>
@@ -103,6 +103,7 @@
 </footer>
 
 <script src="js/roles.js"></script>
+<script src="js/ux-helpers.js"></script>
 <script>
 const URL_SERVICIO = "http://localhost:8003/propietarios";
 
@@ -174,14 +175,18 @@ async function guardarPropietario(event) {
         </registrarPropietarioRequest>
     `;
 
+    let servicioDisponible = false;
+    const boton = document.querySelector('#formPropietario button[type="submit"]');
     try {
-        await fetch(`${URL_SERVICIO}/registrar`, {
+        const respuesta = await PatitasUX.conCarga(boton, "Guardando...", () => fetch(`${URL_SERVICIO}/registrar`, {
             method: "POST",
             headers: { "Content-Type": "text/xml" },
             body: xmlPayload
-        });
+        }));
+        if (!respuesta.ok) throw new Error(`HTTP ${respuesta.status}`);
+        servicioDisponible = true;
     } catch (e) {
-        console.warn("Backend 8003 no disponible o CORS, guardando localmente.");
+        console.warn("Backend 8003 no disponible o CORS, guardando localmente.", e);
     }
 
     const index = propietarios.findIndex(p => p.dni === dni);
@@ -194,7 +199,10 @@ async function guardarPropietario(event) {
     localStorage.setItem("vetcare_propietarios", JSON.stringify(propietarios));
     limpiarFormulario();
     renderizarTabla();
-    mostrarMensaje("¡Propietario guardado exitosamente!", "exito");
+    mostrarMensaje(
+        servicioDisponible ? "Propietario guardado en el servicio y en este navegador." : "Propietario guardado solo en este navegador; el servicio no confirmó el registro.",
+        servicioDisponible ? "exito" : "info"
+    );
 }
 
 function editarPropietario(dni) {
@@ -229,11 +237,7 @@ function limpiarFormulario() {
 }
 
 function mostrarMensaje(texto, tipo) {
-    const box = document.getElementById("mensajeAlerta");
-    box.textContent = texto;
-    box.style.display = "block";
-    box.className = tipo === "exito" ? "mensaje mensaje-exito" : "mensaje mensaje-info";
-    setTimeout(() => { box.style.display = "none"; }, 3500);
+    PatitasUX.toast(texto, tipo === "exito" ? "success" : "info");
 }
 
 document.addEventListener("DOMContentLoaded", () => {

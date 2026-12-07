@@ -1,0 +1,216 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>PseudoSUNAT - Operaciones en Línea</title>
+  <style>
+    :root { font-family: "Segoe UI", system-ui, sans-serif; color: #1f2937; background: #f3f4f6; }
+    body { margin: 0; padding: 20px; }
+    .container { max-width: 1020px; margin: 0 auto; padding: 24px; background: white; border-radius: 12px; box-shadow: 0 4px 16px #00000014; }
+    .login { max-width: 400px; margin-top: 70px; }
+    .header { display: flex; justify-content: space-between; align-items: center; gap: 16px; border-bottom: 3px solid #b91c1c; padding-bottom: 12px; margin-bottom: 20px; }
+    h1, h2, h3 { color: #991b1b; margin-top: 0; }
+    .tabs, .actions { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 20px; }
+    input, select, button { box-sizing: border-box; padding: 10px; border: 1px solid #d1d5db; border-radius: 6px; font: inherit; }
+    button { cursor: pointer; font-weight: 600; }
+    .tab { background: #e5e7eb; color: #374151; border: 0; }
+    .tab.active { background: #b91c1c; color: white; }
+    .primary { background: #b91c1c; color: white; border: 0; }
+    .primary:hover { background: #991b1b; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px; margin-bottom: 12px; }
+    table { width: 100%; border-collapse: collapse; margin-top: 14px; font-size: 13px; }
+    th, td { border-bottom: 1px solid #e5e7eb; padding: 10px; text-align: left; }
+    th { background: #f9fafb; }
+    .badge { background: #dcfce7; color: #166534; padding: 3px 8px; border-radius: 12px; font-weight: 600; font-size: 11px; }
+    .muted, #message { color: #6b7280; }
+    .hidden { display: none; }
+    @media (max-width: 600px) { body { padding: 10px; } .container { padding: 16px; overflow-x: auto; } .header { align-items: flex-start; } }
+  </style>
+</head>
+<body>
+  <section id="loginBox" class="container login">
+    <h2>SUNAT Operaciones en Línea</h2>
+    <p class="muted">RUC demo: <b>20123456789</b> | Usuario: <b>admin</b> | Clave demo: <b>1234</b></p>
+    <form id="loginForm" class="grid">
+      <input id="username" value="admin" autocomplete="username" placeholder="Usuario SOL" required>
+      <input id="password" type="password" value="1234" autocomplete="current-password" placeholder="Clave SOL" required>
+      <button class="primary" type="submit">Iniciar Sesión SOL</button>
+    </form>
+  </section>
+
+  <main id="appBox" class="container hidden">
+    <header class="header">
+      <div>
+        <h1>PseudoSUNAT - Portal Tributario y Facturación</h1>
+        <small class="muted">Validación RUC y recepción de comprobantes (UBL / SOAP)</small>
+      </div>
+      <div class="actions">
+        <button id="refresh" class="tab" type="button">Actualizar</button>
+        <button id="logout" class="tab" type="button">Salir</button>
+      </div>
+    </header>
+
+    <nav class="tabs" aria-label="Secciones SUNAT">
+      <button id="tabRuc" class="tab active" type="button">Padrón de Contribuyentes (RUC)</button>
+      <button id="tabCpe" class="tab" type="button">Comprobantes Emitidos</button>
+    </nav>
+    <p id="message" role="status" aria-live="polite"></p>
+
+    <section id="sectionRuc">
+      <h3>Registrar Nuevo Contribuyente (RUC)</h3>
+      <form id="rucForm">
+        <div class="grid">
+          <input id="ruc" inputmode="numeric" maxlength="11" pattern="[0-9]{11}" placeholder="RUC (11 dígitos)" required>
+          <input id="businessName" placeholder="Razón Social / Nombre" required>
+          <input id="address" placeholder="Domicilio Fiscal">
+          <select id="state"><option>ACTIVO</option><option>SUSPENDIDO</option></select>
+          <select id="condition"><option>HABIDO</option><option>NO HABIDO</option></select>
+        </div>
+        <button class="primary" type="submit">Registrar en Padrón SUNAT</button>
+      </form>
+      <table>
+        <thead><tr><th>RUC</th><th>Razón Social</th><th>Domicilio Fiscal</th><th>Estado</th><th>Condición</th></tr></thead>
+        <tbody id="taxpayers"></tbody>
+      </table>
+    </section>
+
+    <section id="sectionCpe" class="hidden">
+      <h3>Emitir Comprobante Electrónico Manual</h3>
+      <form id="cpeForm">
+        <div class="grid">
+          <select id="type"><option value="BOLETA">BOLETA DE VENTA (B001)</option><option value="FACTURA">FACTURA ELECTRÓNICA (F001)</option></select>
+          <input id="customerDocument" placeholder="DNI o RUC del Cliente" required>
+          <input id="customerName" placeholder="Nombre o Razón Social" required>
+          <input id="total" type="number" step="0.01" min="0.01" placeholder="Total S/ (inc. IGV)" required>
+        </div>
+        <button class="primary" type="submit">Enviar a SUNAT y Generar CDR</button>
+      </form>
+      <table>
+        <thead><tr><th>Comprobante</th><th>Tipo</th><th>Cliente / Doc</th><th>Subtotal</th><th>IGV (18%)</th><th>Total (S/)</th><th>Fecha</th><th>Estado SUNAT</th></tr></thead>
+        <tbody id="receipts"></tbody>
+      </table>
+    </section>
+  </main>
+
+  <script>
+    const message = document.getElementById("message");
+    async function requestJson(url, options) {
+      const response = await fetch(url, options);
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || data.mensaje || `Error HTTP ${response.status}`);
+      return data;
+    }
+
+    function addCell(row, value) {
+      row.insertCell().textContent = value == null || value === "" ? "-" : String(value);
+    }
+
+    function renderRows(targetId, rows, values) {
+      const body = document.getElementById(targetId);
+      body.replaceChildren();
+      rows.forEach((item) => {
+        const row = body.insertRow();
+        values(item).forEach((value) => addCell(row, value));
+      });
+    }
+
+    async function loadData() {
+      const data = await requestJson("/api/sunat/datos");
+      renderRows("taxpayers", data.contribuyentes || [], (taxpayer) => [
+        taxpayer.ruc, taxpayer.razonSocial, taxpayer.direccion, taxpayer.estado || "ACTIVO", taxpayer.condicion || "HABIDO"
+      ]);
+      renderRows("receipts", data.comprobantes || [], (receipt) => [
+        receipt.id || `${receipt.serie}-${receipt.numero}`,
+        receipt.tipo,
+        `${receipt.cliente || ""} (${receipt.documentoCliente || ""})`,
+        `S/ ${Number(receipt.subtotal || 0).toFixed(2)}`,
+        `S/ ${Number(receipt.igv || 0).toFixed(2)}`,
+        `S/ ${Number(receipt.total || 0).toFixed(2)}`,
+        receipt.fecha ? new Date(receipt.fecha).toLocaleString("es-PE") : "-",
+        receipt.estadoSunat || "ACEPTADO"
+      ]);
+    }
+
+    document.getElementById("loginForm").addEventListener("submit", async (event) => {
+      event.preventDefault();
+      if (document.getElementById("username").value !== "admin" || document.getElementById("password").value !== "1234") {
+        alert("Credenciales inválidas (usa admin / 1234)");
+        return;
+      }
+      document.getElementById("loginBox").classList.add("hidden");
+      document.getElementById("appBox").classList.remove("hidden");
+      try {
+        await loadData();
+        message.textContent = "";
+      } catch (error) {
+        message.textContent = `No se pudieron cargar los datos: ${error.message}`;
+      }
+    });
+
+    document.getElementById("logout").addEventListener("click", () => {
+      document.getElementById("appBox").classList.add("hidden");
+      document.getElementById("loginBox").classList.remove("hidden");
+    });
+    document.getElementById("refresh").addEventListener("click", async () => {
+      try {
+        await loadData();
+        message.textContent = "Datos actualizados.";
+      } catch (error) {
+        message.textContent = `No se pudieron cargar los datos: ${error.message}`;
+      }
+    });
+
+    function showSection(section) {
+      const showRuc = section === "ruc";
+      document.getElementById("sectionRuc").classList.toggle("hidden", !showRuc);
+      document.getElementById("sectionCpe").classList.toggle("hidden", showRuc);
+      document.getElementById("tabRuc").classList.toggle("active", showRuc);
+      document.getElementById("tabCpe").classList.toggle("active", !showRuc);
+    }
+    document.getElementById("tabRuc").addEventListener("click", () => showSection("ruc"));
+    document.getElementById("tabCpe").addEventListener("click", () => showSection("cpe"));
+
+    document.getElementById("rucForm").addEventListener("submit", async (event) => {
+      event.preventDefault();
+      const payload = {
+        ruc: document.getElementById("ruc").value.trim(),
+        razonSocial: document.getElementById("businessName").value.trim(),
+        direccion: document.getElementById("address").value.trim(),
+        estado: document.getElementById("state").value,
+        condicion: document.getElementById("condition").value
+      };
+      try {
+        const result = await requestJson("/api/sunat/ruc", {
+          method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload)
+        });
+        event.currentTarget.reset();
+        message.textContent = result.mensaje;
+        await loadData();
+      } catch (error) {
+        message.textContent = error.message;
+      }
+    });
+
+    document.getElementById("cpeForm").addEventListener("submit", async (event) => {
+      event.preventDefault();
+      const payload = {
+        tipo: document.getElementById("type").value,
+        documentoCliente: document.getElementById("customerDocument").value.trim(),
+        cliente: document.getElementById("customerName").value.trim(),
+        total: document.getElementById("total").value
+      };
+      try {
+        const result = await requestJson("/api/sunat/comprobante", {
+          method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload)
+        });
+        event.currentTarget.reset();
+        message.textContent = result.mensaje;
+        await loadData();
+      } catch (error) {
+        message.textContent = error.message;
+      }
+    });
+  </script>
+</body>
+</html>

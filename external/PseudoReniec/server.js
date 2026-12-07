@@ -1,6 +1,7 @@
 const express = require("express");
 const cors = require("cors");
 const xml2js = require("xml2js");
+const path = require("path");
 
 const app = express();
 app.use(cors());
@@ -89,6 +90,38 @@ app.get("/api/reniec/dni/:dni", (req, res) => {
   res.json({ encontrado: true, datos: persona });
 });
 
+app.get("/", (_req, res) => {
+  res.sendFile(path.join(__dirname, "index.html"));
+});
+
+app.get("/api/reniec/personas", (_req, res) => {
+  res.json(Object.values(padron));
+});
+
+app.post("/api/reniec/personas", (req, res) => {
+  const { dni, nombres, apellidoPaterno, apellidoMaterno, fechaNacimiento, direccion, estado } = req.body || {};
+  if (typeof dni !== "string" || !/^\d{8}$/.test(dni) || typeof nombres !== "string" || !nombres.trim()) {
+    return res.status(400).json({ error: "El DNI (8 dígitos) y los nombres son obligatorios." });
+  }
+  if (padron[dni]) {
+    return res.status(409).json({ error: `El DNI ${dni} ya existe en RENIEC.` });
+  }
+
+  const nuevoRegistro = {
+    dni,
+    nombres: nombres.trim().toUpperCase(),
+    apellidoPaterno: typeof apellidoPaterno === "string" ? apellidoPaterno.trim().toUpperCase() : "",
+    apellidoMaterno: typeof apellidoMaterno === "string" ? apellidoMaterno.trim().toUpperCase() : "",
+    fechaNacimiento: typeof fechaNacimiento === "string" && fechaNacimiento.trim() ? fechaNacimiento.trim() : "1995-05-15",
+    direccion: typeof direccion === "string" && direccion.trim() ? direccion.trim() : "AREQUIPA - PERÚ",
+    ubigeo: "040101",
+    estado: typeof estado === "string" && estado.trim() ? estado.trim().toUpperCase() : "ACTIVO"
+  };
+  padron[dni] = nuevoRegistro;
+
+  res.status(201).json({ mensaje: "Ciudadano registrado correctamente", data: nuevoRegistro });
+});
+
 app.post("/ws/reniec", async (req, res) => {
   try {
     const parsed = await xml2js.parseStringPromise(req.body, { explicitArray: false, ignoreAttrs: true });
@@ -104,7 +137,7 @@ app.post("/ws/reniec", async (req, res) => {
       return res.status(404).send(`<soapenv:Envelope xmlns:soapenv="http://schemas.xmlsoap.org/soap/envelope/" xmlns:ren="http://clinica.com/reniec"><soapenv:Body><ren:consultarDniResponse><ren:encontrado>false</ren:encontrado><ren:mensaje>DNI ${escapeXml(dni)} no encontrado en RENIEC</ren:mensaje></ren:consultarDniResponse></soapenv:Body></soapenv:Envelope>`);
     }
 
-    res.status(200).send(`<soapenv:Envelope xmlns:soapenv="http://schemas.xmlsoap.org/soap/envelope/" xmlns:ren="http://clinica.com/reniec"><soapenv:Body><ren:consultarDniResponse><ren:encontrado>true</ren:encontrado><ren:dni>${persona.dni}</ren:dni><ren:nombres>${escapeXml(persona.nombres)}</ren:nombres><ren:apellidoPaterno>${escapeXml(persona.apellidoPaterno)}</ren:apellidoPaterno><ren:apellidoMaterno>${escapeXml(persona.apellidoMaterno)}</ren:apellidoMaterno><ren:estado>${persona.estado}</ren:estado><ren:ubigeo>${persona.ubigeo}</ren:ubigeo></ren:consultarDniResponse></soapenv:Body></soapenv:Envelope>`);
+    res.status(200).send(`<soapenv:Envelope xmlns:soapenv="http://schemas.xmlsoap.org/soap/envelope/" xmlns:ren="http://clinica.com/reniec"><soapenv:Body><ren:consultarDniResponse><ren:encontrado>true</ren:encontrado><ren:dni>${persona.dni}</ren:dni><ren:nombres>${escapeXml(persona.nombres)}</ren:nombres><ren:apellidoPaterno>${escapeXml(persona.apellidoPaterno)}</ren:apellidoPaterno><ren:apellidoMaterno>${escapeXml(persona.apellidoMaterno)}</ren:apellidoMaterno><ren:estado>${escapeXml(persona.estado)}</ren:estado><ren:ubigeo>${persona.ubigeo}</ren:ubigeo></ren:consultarDniResponse></soapenv:Body></soapenv:Envelope>`);
   } catch (error) {
     res.status(400).type("xml").send(`<error>Error procesando XML en PseudoRENIEC: ${escapeXml(error.message)}</error>`);
   }

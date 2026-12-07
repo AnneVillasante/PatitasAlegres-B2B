@@ -4,7 +4,8 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>VetCare | Citas Médicas Veterinarias</title>
-    <link rel="stylesheet" href="css/estilos.css">
+    <link rel="stylesheet" href="css/base.css">
+    <link rel="stylesheet" href="css/agenda.css">
 </head>
 
 <body>
@@ -31,16 +32,37 @@
             <h2 id="tituloAgenda">Agenda de consultas</h2>
             <p id="descAgenda">Revisa las citas médicas programadas y gestiona su confirmación o atención.</p>
 
-            <div style="display: flex; gap: 10px; margin-bottom: 15px; flex-wrap: wrap;">
-                <input type="search" id="buscadorCitas" placeholder="Buscar por mascota o DNI..." style="flex: 1; min-width: 200px; margin-bottom: 0;" oninput="filtrarCitas()">
+            <p id="estadoAgendaServicio" class="agenda-status" data-state="local" role="status">
+                Vista local mientras se consulta la agenda autorizada.
+            </p>
 
-                <select id="filtroEstado" style="max-width: 180px; margin-bottom: 0;" onchange="filtrarCitas()">
-                    <option value="">Todos los estados</option>
-                    <option value="Confirmada">Confirmadas</option>
-                    <option value="Pendiente">Pendientes</option>
-                    <option value="Atendida">Atendidas</option>
-                    <option value="Cancelada">Canceladas</option>
-                </select>
+            <div class="agenda-filtros">
+                <label class="agenda-filtro" id="filtroFechaWrap">
+                    <span>Periodo</span>
+                    <select id="filtroFechaAgenda" aria-label="Filtrar citas por periodo">
+                        <option value="hoy">Hoy</option>
+                        <option value="proximos">Próximos 7 días</option>
+                        <option value="todas">Todas las fechas</option>
+                    </select>
+                </label>
+                <label class="agenda-filtro" id="filtroVeterinarioWrap">
+                    <span>Veterinario</span>
+                    <select id="filtroVeterinarioAgenda" aria-label="Filtrar citas por veterinario"></select>
+                </label>
+                <label class="agenda-filtro agenda-filtro-busqueda">
+                    <span>Buscar</span>
+                    <input type="search" id="buscadorCitas" placeholder="Mascota, DNI o atención...">
+                </label>
+                <label class="agenda-filtro">
+                    <span>Estado</span>
+                    <select id="filtroEstado" aria-label="Filtrar citas por estado">
+                        <option value="">Todos los estados</option>
+                        <option value="CONFIRMADA">Confirmadas</option>
+                        <option value="PENDIENTE">Pendientes</option>
+                        <option value="ATENDIDA">Atendidas</option>
+                        <option value="CANCELADA">Canceladas</option>
+                    </select>
+                </label>
             </div>
 
             <div class="table-responsive">
@@ -64,63 +86,87 @@
         </section>
 
         <!-- PANEL DERECHO: FORMULARIO SEGÚN ROL -->
-        <aside class="panel">
+        <aside class="panel panel-asistente">
             <h2 id="tituloFormCita">Agendar nueva cita</h2>
-            <p id="descFormCita">Ingresa los datos para reservar un cupo de atención.</p>
+            <p id="descFormCita">Completa los pasos para elegir paciente, especialista y horario.</p>
 
-            <form id="formCita" onsubmit="guardarCita(event)">
-                <!-- Campo DNI: Para Recepcionista y Admin -->
-                <div id="campoDniPropietario">
-                    <label for="dniPropietario">DNI del Propietario *</label>
-                    <input type="text" id="dniPropietario" placeholder="Ej. 72345678" maxlength="8" pattern="[0-9]{8}">
-                </div>
+            <ol class="wizard-steps" aria-label="Pasos para agendar cita">
+                <li class="activo" data-step-label="1" aria-current="step"><span>1</span><small>Mascota</small></li>
+                <li data-step-label="2"><span>2</span><small>Especialista</small></li>
+                <li data-step-label="3"><span>3</span><small>Horario</small></li>
+            </ol>
 
-                <label for="mascota">Nombre de la Mascota *</label>
-                <input type="text" id="mascota" placeholder="Ej. Max" required>
+            <div class="service-status" id="estadoServicio" data-state="local" role="status">
+                <span class="status-dot" aria-hidden="true"></span>
+                <span id="estadoServicioTexto">Horarios de referencia locales; el servicio 8007 valida la reserva.</span>
+            </div>
 
-                <label for="tipoAtencion">Tipo de atención *</label>
-                <select id="tipoAtencion" required>
-                    <option value="Consulta General">Consulta General</option>
-                    <option value="Vacunación">Vacunación y Desparasitación</option>
-                    <option value="Cirugía">Cirugía y Traumatología</option>
-                    <option value="Control Médico">Control Post-Atención</option>
-                    <option value="Emergencia">Emergencia / Urgencia</option>
-                </select>
+            <form id="formCita" novalidate>
+                <section class="wizard-step" data-step="1">
+                    <h3>1. Elige a quién atenderemos</h3>
+                    <p>Selecciona una de tus mascotas y cuéntanos brevemente el motivo de la consulta.</p>
+                    <div class="field-group">
+                        <label for="mascota">Mascota *</label>
+                        <select id="mascota" required>
+                            <option value="">Cargando pacientes...</option>
+                        </select>
+                        <small class="field-helper" id="helperMascota"></small>
+                    </div>
+                    <div class="field-group">
+                        <label for="tipoAtencion">Tipo de atención *</label>
+                        <select id="tipoAtencion" required></select>
+                        <small class="field-helper" id="helperTipo"></small>
+                    </div>
+                    <div class="field-group">
+                        <label for="motivo">Motivo o síntomas (opcional)</label>
+                        <textarea id="motivo" rows="3" maxlength="200" placeholder="Ej. Poco apetito desde ayer..."></textarea>
+                        <small class="field-helper">Máximo 200 caracteres.</small>
+                    </div>
+                    <p id="propietarioSeleccionado" class="field-helper" hidden></p>
+                    <div class="wizard-actions">
+                        <span></span>
+                        <button type="button" class="btn-vetcare" data-next="2">Continuar</button>
+                    </div>
+                </section>
 
-                <!-- Selector de veterinario: Visible para Recepcionista y Admin -->
-                <div id="campoVeterinario">
-                    <label for="veterinario">Veterinario Asignado</label>
-                    <select id="veterinario">
-                        <option value="Dr. Martín Sotomayor (Cirugía)">Dr. Martín Sotomayor (Cirugía)</option>
-                        <option value="Dra. Valeria Chávez (Dermatología)">Dra. Valeria Chávez (Dermatología)</option>
-                        <option value="Dr. Rodrigo Pacheco (General)">Dr. Rodrigo Pacheco (General)</option>
-                        <option value="Dra. Camila Reyes (Odontología)">Dra. Camila Reyes (Odontología)</option>
-                    </select>
-                </div>
+                <section class="wizard-step" data-step="2" hidden>
+                    <h3>2. Elige especialidad y veterinario</h3>
+                    <p>Mostramos profesionales activos de la especialidad seleccionada.</p>
+                    <div class="field-group">
+                        <label for="especialidad">Especialidad *</label>
+                        <select id="especialidad" required></select>
+                    </div>
+                    <div class="field-group">
+                        <span class="field-label">Veterinario *</span>
+                        <div id="opcionesVeterinario" class="vet-options" role="group" aria-label="Veterinarios disponibles"></div>
+                        <small class="field-helper" id="helperVeterinario"></small>
+                    </div>
+                    <div class="wizard-actions">
+                        <button type="button" class="btn-secundario" data-back="1">Volver</button>
+                        <button type="button" class="btn-vetcare" data-next="3">Elegir horario</button>
+                    </div>
+                </section>
 
-                <label for="fecha">Fecha de cita *</label>
-                <input type="date" id="fecha" required>
-
-                <label for="hora">Horario de cita *</label>
-                <select id="hora" required>
-                    <option value="09:00">09:00 AM</option>
-                    <option value="10:30">10:30 AM</option>
-                    <option value="12:00">12:00 PM</option>
-                    <option value="14:30">02:30 PM</option>
-                    <option value="16:00">04:00 PM</option>
-                    <option value="17:30">05:30 PM</option>
-                </select>
-
-                <label for="motivo">Motivo o síntomas observados</label>
-                <textarea id="motivo" rows="3" placeholder="Ej. Presenta decaimiento y falta de apetito..."></textarea>
-
-                <div style="display: flex; gap: 10px; margin-top: 10px;">
-                    <button type="submit" id="btnSubmitCita" style="flex: 1;">Agendar cita</button>
-                    <button type="reset" class="btn-cancelar">Limpiar</button>
-                </div>
+                <section class="wizard-step" data-step="3" hidden>
+                    <h3>3. Selecciona fecha y hora</h3>
+                    <p>Solo se muestran inicios de atención dentro del horario del profesional y sin choques conocidos.</p>
+                    <div class="field-group">
+                        <label for="fecha">Fecha de cita *</label>
+                        <input type="date" id="fecha" required>
+                    </div>
+                    <div class="field-group">
+                        <span class="field-label">Horarios sugeridos *</span>
+                        <div id="opcionesHora" class="slot-options" role="group" aria-label="Horarios disponibles"></div>
+                        <small class="field-helper" id="helperHora"></small>
+                        <input type="hidden" id="hora">
+                    </div>
+                    <div class="appointment-summary" id="resumenCita">Selecciona una fecha para consultar los horarios.</div>
+                    <div class="wizard-actions">
+                        <button type="button" class="btn-secundario" data-back="2">Volver</button>
+                        <button type="submit" class="btn-vetcare" id="btnSubmitCita">Solicitar cita</button>
+                    </div>
+                </section>
             </form>
-
-            <div id="mensajeAlerta" style="display: none; margin-top: 15px;"></div>
         </aside>
 
     </div>
@@ -131,54 +177,297 @@
 </footer>
 
 <script src="js/roles.js"></script>
+<script src="js/database-manager.js"></script>
+<script src="js/ux-helpers.js"></script>
+<script src="js/soa-api.js"></script>
 <script>
-const URL_SERVICIO = "http://localhost:8007/citas";
-
-let citas = JSON.parse(localStorage.getItem("vetcare_citas")) || [
-    { id: 1, dni: "72345678", mascota: "Max (Golden Retriever)", tipo: "Consulta General", veterinario: "Dr. Rodrigo Pacheco", fecha: "2026-10-16", hora: "09:00", estado: "Confirmada", motivo: "Control anual de rutina" },
-    { id: 2, dni: "45678912", mascota: "Mimi (Gato Siamés)", tipo: "Vacunación", veterinario: "Dra. Valeria Chávez", fecha: "2026-10-16", hora: "10:30", estado: "Pendiente", motivo: "Refuerzo triple felina" },
-    { id: 3, dni: "87654321", mascota: "Rocky (Bulldog)", tipo: "Cirugía", veterinario: "Dr. Martín Sotomayor", fecha: "2026-10-17", hora: "14:30", estado: "Confirmada", motivo: "Limpieza dental profunda" },
-    { id: 4, dni: "72345678", mascota: "Luna (Poodle)", tipo: "Control Médico", veterinario: "Dr. Rodrigo Pacheco", fecha: "2026-10-15", hora: "16:00", estado: "Atendida", motivo: "Revisión de herida" }
+const TIPOS_CITA_FALLBACK = [
+    { id_tipo: 1, nombre: "Consulta Médica General", duracion_minutos: 30 },
+    { id_tipo: 2, nombre: "Vacunación y Desparasitación", duracion_minutos: 20 },
+    { id_tipo: 3, nombre: "Cirugía Especializada", duracion_minutos: 120 },
+    { id_tipo: 4, nombre: "Profilaxis Dental", duracion_minutos: 60 },
+    { id_tipo: 5, nombre: "Control Post-Operatorio", duracion_minutos: 20 }
 ];
+const DIAS_SEMANA = ["DOMINGO", "LUNES", "MARTES", "MIERCOLES", "JUEVES", "VIERNES", "SABADO"];
+let citas = [];
+let mascotas = [];
+let propietarios = [];
+let veterinarios = [];
+let mascotasAgenda = [];
+let propietariosAgenda = [];
+let veterinariosAgenda = [];
+let especialidades = [];
+let horariosAtencion = [];
+let tiposCita = [];
+let veterinarioSeleccionado = null;
+let pasoActual = 1;
+let usuarioActual = {};
 
 document.addEventListener("DOMContentLoaded", () => {
     inicializarRolesUI("citas");
     configurarModoCitasSegunRol();
 
-    const hoy = new Date().toISOString().split("T")[0];
+    usuarioActual = leerUsuarioActual();
+    const hoy = fechaLocalISO(new Date());
     document.getElementById("fecha").min = hoy;
     document.getElementById("fecha").value = hoy;
-
+    cargarDatosLocales();
+    poblarSelectores();
+    configurarFiltrosAgenda();
+    actualizarPropietarioSeleccionado();
+    renderizarEspecialistas();
     renderizarTabla();
-    cargarCitasDesdeBackend();
+    document.getElementById("fecha").addEventListener("change", renderizarHorarios);
+    document.getElementById("tipoAtencion").addEventListener("change", renderizarResumen);
+    document.getElementById("especialidad").addEventListener("change", () => {
+        veterinarioSeleccionado = null;
+        renderizarEspecialistas();
+        renderizarHorarios();
+        renderizarResumen();
+    });
+    document.getElementById("mascota").addEventListener("change", actualizarPropietarioSeleccionado);
+    document.getElementById("opcionesVeterinario").addEventListener("click", seleccionarVeterinario);
+    document.getElementById("opcionesHora").addEventListener("click", seleccionarHorario);
+    document.getElementById("formCita").addEventListener("click", manejarNavegacionWizard);
+    document.getElementById("formCita").addEventListener("submit", guardarCita);
+    document.getElementById("buscadorCitas").addEventListener("input", filtrarCitas);
+    document.getElementById("filtroEstado").addEventListener("change", filtrarCitas);
+    document.getElementById("filtroFechaAgenda").addEventListener("change", filtrarCitas);
+    document.getElementById("filtroVeterinarioAgenda").addEventListener("change", filtrarCitas);
+
+    if (obtenerRolActual() !== "CLIENTE") cargarAgendaProfesional();
 });
 
-async function cargarCitasDesdeBackend() {
+function leerUsuarioActual() {
     try {
-        const res = await fetch("http://localhost:8007/citas", {
-            headers: { "Accept": "application/json" }
-        });
-        if (res.ok) {
-            const data = await res.json();
-            if (data.citas && data.citas.length > 0) {
-                citas = data.citas.map((c, i) => ({
-                    id: c.id_cita || (i + 1),
-                    codigo: c.codigo_cita,
-                    dni: c.dni_propietario,
-                    mascota: c.mascota,
-                    tipo: c.tipo_atencion,
-                    veterinario: c.veterinario,
-                    fecha: c.fecha,
-                    hora: c.hora,
-                    motivo: c.motivo,
-                    estado: c.estado
-                }));
-                renderizarTabla();
-            }
-        }
-    } catch (e) {
-        console.warn("Backend 8007 no disponible, usando caché local.", e);
+        return JSON.parse(localStorage.getItem("vetcare_usuario") || "{}");
+    } catch (error) {
+        console.error("No se pudo leer el usuario de la sesión.", error);
+        return {};
     }
+}
+
+function leerListaLocal(clave, tabla) {
+    try {
+        const guardado = localStorage.getItem(clave);
+        if (guardado) {
+            const datos = JSON.parse(guardado);
+            if (Array.isArray(datos)) return datos;
+        }
+    } catch (error) {
+        console.warn(`No se pudo leer ${clave}; se usarán los datos de demostración.`, error);
+    }
+    return VetcareDB.getTableData(tabla);
+}
+
+function cargarDatosLocales() {
+    mascotas = leerListaLocal("vetcare_db_mascotas", "mascotas");
+    propietarios = leerListaLocal("vetcare_db_propietarios", "propietarios");
+    veterinarios = leerListaLocal("vetcare_db_veterinarios", "veterinarios");
+    mascotasAgenda = mascotas;
+    propietariosAgenda = propietarios;
+    veterinariosAgenda = veterinarios;
+    especialidades = leerListaLocal("vetcare_db_especialidades", "especialidades");
+    horariosAtencion = leerListaLocal("vetcare_db_horarios_atencion", "horarios_atencion");
+    tiposCita = leerListaLocal("vetcare_db_tipos_cita", "tipos_cita");
+    if (!tiposCita.length) tiposCita = TIPOS_CITA_FALLBACK;
+
+    const origenes = [
+        leerListaLocal("vetcare_db_citas", "citas"),
+        leerListaLocal("vetcare_citas", "citas")
+    ];
+    const unicas = new Map();
+    origenes.flat().forEach((cita, index) => {
+        const clave = cita.codigo_cita || cita.codigo || cita.id_cita || cita.id || `local-${index}`;
+        unicas.set(String(clave), normalizarCita(cita));
+    });
+    citas = Array.from(unicas.values());
+}
+
+function normalizarCita(cita, catalogos = {}) {
+    const idMascota = cita.id_mascota || cita.idMascota;
+    const idVeterinario = cita.id_veterinario || cita.idVeterinario;
+    return {
+        ...cita,
+        id: cita.id_cita || cita.id || Date.now(),
+        codigo_cita: cita.codigo_cita || cita.codigo || "",
+        id_propietario: cita.id_propietario || cita.idPropietario || "",
+        id_mascota: cita.id_mascota || cita.idMascota || "",
+        id_veterinario: cita.id_veterinario || cita.idVeterinario || "",
+        id_tipo: cita.id_tipo || cita.idTipo || "",
+        dni: cita.dni_propietario || cita.dni || "",
+        mascota: cita.mascota || nombreMascota(idMascota, catalogos.mascotas || mascotas),
+        tipo: cita.tipo_atencion || cita.tipo || nombreTipo(cita.id_tipo),
+        veterinario: cita.veterinario || nombreVeterinario(idVeterinario, catalogos.veterinarios || veterinarios),
+        fecha: String(cita.fecha || "").slice(0, 10),
+        hora: String(cita.hora || "").slice(0, 5),
+        estado: normalizarEstado(cita.estado),
+        motivo: cita.motivo || ""
+    };
+}
+
+async function cargarAgendaProfesional() {
+    const indicador = document.getElementById("estadoAgendaServicio");
+    indicador.textContent = "Consultando agenda y catálogos...";
+    indicador.dataset.state = "local";
+
+    try {
+        const tablas = [
+            ["mascotas", datos => { mascotasAgenda = datos; }],
+            ["propietarios", datos => { propietariosAgenda = datos; }],
+            ["veterinarios", datos => { veterinariosAgenda = datos; }],
+            ["citas", datos => { citas = datos; }]
+        ];
+        const conexiones = [];
+        let citasServicio = [];
+        const citasLocales = citas.filter(cita =>
+            cita.origen_local === true ||
+            cita.estado_local === true ||
+            String(cita.codigo_cita || "").startsWith("LOCAL-")
+        );
+        const estadosLocales = new Map();
+        citasLocales.filter(cita => cita.estado_local).forEach(cita => {
+            [cita.id, cita.codigo_cita].filter(Boolean).forEach(clave => {
+                estadosLocales.set(String(clave), cita);
+            });
+        });
+
+        for (const [tabla, asignar] of tablas) {
+            VetcareDB.isLive = false;
+            const datos = await VetcareDB.fetchTableData(tabla);
+            conexiones.push(VetcareDB.isLive);
+            if (tabla === "citas") citasServicio = datos;
+            else asignar(datos);
+        }
+
+        const agendaServicio = citasServicio.map(registro => {
+            const cita = normalizarCita(registro, {
+                mascotas: mascotasAgenda,
+                veterinarios: veterinariosAgenda
+            });
+            const cambioLocal = estadosLocales.get(String(cita.id)) ||
+                estadosLocales.get(String(cita.codigo_cita || ""));
+            if (cambioLocal) {
+                cita.estado = cambioLocal.estado;
+                cita.estado_local = true;
+            }
+            const propietario = buscarPropietario(cita.id_propietario, propietariosAgenda);
+            if (!cita.dni && propietario) cita.dni = propietario.dni || propietario.documento || "";
+            return cita;
+        });
+        const clavesServicio = new Set(agendaServicio.flatMap(cita => [
+            String(cita.id),
+            String(cita.codigo_cita || "")
+        ]));
+        const citasLocalesNuevas = citasLocales.filter(cita =>
+            !clavesServicio.has(String(cita.id)) &&
+            !clavesServicio.has(String(cita.codigo_cita || ""))
+        );
+        citas = [...agendaServicio, ...citasLocalesNuevas];
+
+        poblarFiltroVeterinarios();
+        renderizarTabla();
+        if (conexiones.every(Boolean)) {
+            indicador.textContent = "Agenda sincronizada. Los cambios de estado realizados aquí se guardan solo en este navegador.";
+            indicador.dataset.state = "online";
+        } else {
+            indicador.textContent = "Servicio de datos no disponible; se muestran datos locales o de demostración. Los cambios de estado quedan en este navegador.";
+            indicador.dataset.state = "local";
+        }
+
+        if (obtenerRolActual() === "MEDICO" && !veterinarioDeSesion()) {
+            indicador.textContent += " No se encontró una ficha de veterinario vinculada a esta cuenta; contacta al administrador para configurarla.";
+            indicador.dataset.state = "error";
+        }
+    } catch (error) {
+        indicador.textContent = `No se pudo cargar la agenda autorizada: ${error.message}`;
+        indicador.dataset.state = "error";
+    }
+}
+
+function fechaLocalISO(fecha) {
+    const anio = fecha.getFullYear();
+    const mes = String(fecha.getMonth() + 1).padStart(2, "0");
+    const dia = String(fecha.getDate()).padStart(2, "0");
+    return `${anio}-${mes}-${dia}`;
+}
+
+function obtenerIdMascota(mascota) {
+    return mascota && (mascota.id_mascota || mascota.id);
+}
+
+function obtenerIdPropietario(mascota) {
+    return mascota && (mascota.id_propietario || mascota.idPropietario);
+}
+
+function obtenerIdVeterinario(veterinario) {
+    return veterinario && (veterinario.id_veterinario || veterinario.id);
+}
+
+function buscarPropietario(id, origen = propietarios) {
+    return origen.find(item => String(item.id_propietario || item.id) === String(id));
+}
+
+function mascotaSeleccionada() {
+    const id = document.getElementById("mascota").value;
+    return mascotas.find(item => String(obtenerIdMascota(item)) === id);
+}
+
+function mascotasVisibles() {
+    const activas = mascotas.filter(item => !item.estado || String(item.estado).toUpperCase() === "ACTIVO");
+    if (obtenerRolActual() !== "CLIENTE") return activas;
+
+    const dni = String(usuarioActual.dni || usuarioActual.documento || "").trim();
+    const propietarioUsuario = propietarios.find(item =>
+        dni && String(item.dni || item.documento || "").trim() === dni
+    );
+    const idPropietario = usuarioActual.id_propietario || usuarioActual.idPropietario ||
+        (propietarioUsuario && (propietarioUsuario.id_propietario || propietarioUsuario.id));
+
+    if (!idPropietario) return [];
+    return activas.filter(item => String(obtenerIdPropietario(item)) === String(idPropietario));
+}
+
+function poblarSelectores() {
+    const selectMascota = document.getElementById("mascota");
+    const pacientes = mascotasVisibles();
+    selectMascota.replaceChildren();
+
+    if (!pacientes.length) {
+        const option = new Option(
+            obtenerRolActual() === "CLIENTE" ? "No hay mascotas asociadas a tu cuenta" : "No hay pacientes activos",
+            ""
+        );
+        selectMascota.add(option);
+        const helper = document.getElementById("helperMascota");
+        helper.textContent = "Registra una mascota antes de solicitar una cita. ";
+        const enlace = document.createElement("a");
+        enlace.href = "mascotas.html";
+        enlace.textContent = "Ir a Mascotas";
+        helper.appendChild(enlace);
+    } else {
+        selectMascota.add(new Option("Selecciona una mascota", ""));
+        pacientes.forEach(item => {
+            const especie = item.especie || item.nombre_especie || "";
+            const label = especie ? `${item.nombre} (${especie})` : item.nombre;
+            selectMascota.add(new Option(label, String(obtenerIdMascota(item))));
+        });
+        document.getElementById("helperMascota").textContent = "";
+    }
+
+    const selectTipo = document.getElementById("tipoAtencion");
+    selectTipo.replaceChildren(new Option("Selecciona el tipo de atención", ""));
+    tiposCita.forEach(tipo => {
+        selectTipo.add(new Option(tipo.nombre, String(tipo.id_tipo || tipo.id)));
+    });
+
+    const selectEspecialidad = document.getElementById("especialidad");
+    selectEspecialidad.replaceChildren(new Option("Selecciona una especialidad", ""));
+    especialidades
+        .filter(item => !item.estado || String(item.estado).toUpperCase() === "ACTIVO")
+        .forEach(item => {
+            selectEspecialidad.add(new Option(item.nombre, String(item.id_especialidad || item.id)));
+        });
 }
 
 function configurarModoCitasSegunRol() {
@@ -188,8 +477,6 @@ function configurarModoCitasSegunRol() {
     const descAgenda = document.getElementById("descAgenda");
     const titForm = document.getElementById("tituloFormCita");
     const descForm = document.getElementById("descFormCita");
-    const campoDni = document.getElementById("campoDniPropietario");
-    const campoVet = document.getElementById("campoVeterinario");
     const btnSubmit = document.getElementById("btnSubmitCita");
     const thAcciones = document.getElementById("thAcciones");
 
@@ -199,19 +486,15 @@ function configurarModoCitasSegunRol() {
         descAgenda.textContent = "Consulta el estado de las citas solicitadas para tus mascotas.";
         titForm.textContent = "Solicitar nueva cita";
         descForm.textContent = "Elige la fecha y horario preferido para la atención de tu mascota.";
-        campoDni.style.display = "none";
-        campoVet.style.display = "none";
-        btnSubmit.textContent = "📅 Solicitar Cita";
+        btnSubmit.textContent = "📅 Solicitar cita";
         thAcciones.textContent = "Detalle";
     } else if (rol === "MEDICO") {
         subtitulo.textContent = "Agenda Médica de Pacientes del Día";
-        titAgenda.textContent = "Pacientes citados para consulta";
-        descAgenda.textContent = "Lista de pacientes a atender por el personal médico.";
+        titAgenda.textContent = "Agenda del consultorio";
+        descAgenda.textContent = "Revisa las citas de hoy y los próximos días, filtradas por periodo, estado y veterinario.";
         titForm.textContent = "Programar cita de control";
         descForm.textContent = "Agenda una fecha de seguimiento post-consulta para el paciente.";
-        campoDni.style.display = "block";
-        campoVet.style.display = "none";
-        btnSubmit.textContent = "Agendar Control";
+        btnSubmit.textContent = "Agendar control";
         thAcciones.textContent = "Atención Médica";
     } else {
         // RECEPCIONISTA / ADMIN
@@ -220,14 +503,138 @@ function configurarModoCitasSegunRol() {
         descAgenda.textContent = "Confirmación de citas, cancelaciones y asignación de consultorios.";
         titForm.textContent = "Agendar cita para propietario";
         descForm.textContent = "Registra una nueva cita para un paciente con un especialista.";
-        campoDni.style.display = "block";
-        campoVet.style.display = "block";
-        btnSubmit.textContent = "Agendar Cita";
+        btnSubmit.textContent = "Agendar cita";
         thAcciones.textContent = "Acciones";
     }
 }
 
-function renderizarTabla(lista = citas) {
+function configurarFiltrosAgenda() {
+    const esCliente = obtenerRolActual() === "CLIENTE";
+    document.getElementById("filtroFechaWrap").hidden = esCliente;
+    document.getElementById("filtroVeterinarioWrap").hidden = esCliente;
+    document.getElementById("filtroFechaAgenda").value = obtenerRolActual() === "MEDICO" ? "hoy" : "proximos";
+    poblarFiltroVeterinarios();
+}
+
+function veterinarioDeSesion() {
+    const idUsuario = usuarioActual.id;
+    const email = String(usuarioActual.email || "").trim().toLowerCase();
+    return veterinariosAgenda.find(item =>
+        (idUsuario && String(item.id_usuario || "") === String(idUsuario)) ||
+        (email && String(item.email || "").trim().toLowerCase() === email)
+    );
+}
+
+function poblarFiltroVeterinarios() {
+    const select = document.getElementById("filtroVeterinarioAgenda");
+    if (!select) return;
+    const seleccionAnterior = select.value;
+    const esMedico = obtenerRolActual() === "MEDICO";
+    select.replaceChildren(new Option("Todos los veterinarios", ""));
+
+    if (esMedico) {
+        const veterinario = veterinarioDeSesion();
+        select.replaceChildren(new Option(
+            veterinario
+                ? `${veterinario.nombres || ""} ${veterinario.apellidos || ""}`.trim()
+                : "Sin ficha de veterinario vinculada",
+            veterinario ? String(obtenerIdVeterinario(veterinario)) : ""
+        ));
+        select.disabled = true;
+        return;
+    }
+
+    select.disabled = false;
+    veterinariosAgenda.forEach(item => {
+        const id = obtenerIdVeterinario(item);
+        const nombre = `${item.nombres || ""} ${item.apellidos || ""}`.trim() || `Veterinario ${id}`;
+        select.add(new Option(nombre, String(id)));
+    });
+
+    if (Array.from(select.options).some(option => option.value === seleccionAnterior)) {
+        select.value = seleccionAnterior;
+    }
+}
+
+function normalizarEstado(estado) {
+    const valor = String(estado || "PENDIENTE").toUpperCase();
+    if (valor === "ATENDIDA") return "ATENDIDA";
+    if (valor === "CANCELADA") return "CANCELADA";
+    if (valor === "CONFIRMADA") return "CONFIRMADA";
+    if (valor === "NO_ASISTIO") return "NO_ASISTIO";
+    return "PENDIENTE";
+}
+
+function nombreMascota(id, origen = mascotas) {
+    const item = origen.find(m => String(obtenerIdMascota(m)) === String(id));
+    return item ? item.nombre : "Mascota";
+}
+
+function nombreTipo(id) {
+    const item = tiposCita.find(tipo => String(tipo.id_tipo || tipo.id) === String(id));
+    return item ? item.nombre : "Atención veterinaria";
+}
+
+function nombreVeterinario(id, origen = veterinarios) {
+    const item = origen.find(vet => String(obtenerIdVeterinario(vet)) === String(id));
+    return item ? `Dr./Dra. ${item.nombres || ""} ${item.apellidos || ""}`.trim() : "Por asignar";
+}
+
+function idPropietarioActual() {
+    const dni = String(usuarioActual.dni || usuarioActual.documento || "").trim();
+    const porDni = propietarios.find(item =>
+        dni && String(item.dni || item.documento || "").trim() === dni
+    );
+    return usuarioActual.id_propietario || usuarioActual.idPropietario ||
+        (porDni && (porDni.id_propietario || porDni.id));
+}
+
+function citasVisibles(lista = citas) {
+    if (obtenerRolActual() !== "CLIENTE") return lista;
+    const mascotaIds = new Set(mascotasVisibles().map(item => String(obtenerIdMascota(item))));
+    const dni = String(usuarioActual.dni || usuarioActual.documento || "").trim();
+    return lista.filter(item =>
+        mascotaIds.has(String(item.id_mascota)) ||
+        (!item.id_mascota && dni && String(item.dni || "").trim() === dni)
+    );
+}
+
+function obtenerCitasFiltradas() {
+    const esCliente = obtenerRolActual() === "CLIENTE";
+    const esMedico = obtenerRolActual() === "MEDICO";
+    const q = document.getElementById("buscadorCitas").value.toLowerCase().trim();
+    const estadoSeleccionado = document.getElementById("filtroEstado").value.toUpperCase();
+    const periodo = document.getElementById("filtroFechaAgenda").value;
+    const veterinarioId = document.getElementById("filtroVeterinarioAgenda").value;
+    const veterinarioSesion = esMedico ? veterinarioDeSesion() : null;
+    const hoy = fechaLocalISO(new Date());
+    const limite = new Date();
+    limite.setDate(limite.getDate() + 6);
+    const fechaLimite = fechaLocalISO(limite);
+
+    const filtradas = citasVisibles().filter(cita => {
+        const texto = [cita.mascota, cita.dni, cita.tipo, cita.motivo]
+            .some(valor => String(valor || "").toLowerCase().includes(q));
+        const coincideEstado = !estadoSeleccionado || cita.estado === estadoSeleccionado;
+        const coincideVeterinario = esCliente
+            ? true
+            : esMedico
+                ? Boolean(veterinarioSesion) &&
+                    String(cita.id_veterinario) === String(obtenerIdVeterinario(veterinarioSesion))
+                : !veterinarioId || String(cita.id_veterinario) === veterinarioId;
+        const coincidePeriodo = esCliente || periodo === "todas" || !periodo ||
+            (periodo === "hoy" && cita.fecha === hoy) ||
+            (periodo === "proximos" && cita.fecha >= hoy && cita.fecha <= fechaLimite);
+        return texto && coincideEstado && coincideVeterinario && coincidePeriodo;
+    });
+
+    if (obtenerRolActual() !== "CLIENTE") {
+        filtradas.sort((a, b) => `${a.fecha} ${a.hora}`.localeCompare(`${b.fecha} ${b.hora}`));
+    }
+    return filtradas;
+}
+
+function renderizarTabla(lista = obtenerCitasFiltradas()) {
     const tbody = document.getElementById("tablaCitas");
     const contador = document.getElementById("contadorCitas");
     const rol = obtenerRolActual();
@@ -235,173 +642,605 @@ function renderizarTabla(lista = citas) {
     contador.textContent = `Total: ${lista.length} citas registradas`;
 
     if (lista.length === 0) {
-        tbody.innerHTML = `<tr><td colspan="5" style="text-align:center; padding: 24px; color: #66716e;">No hay citas registradas con este filtro.</td></tr>`;
+        const fila = document.createElement("tr");
+        const celda = document.createElement("td");
+        celda.colSpan = 5;
+        celda.className = "empty-state";
+        celda.textContent = obtenerRolActual() === "CLIENTE"
+            ? "Aún no hay citas para mostrar. Agenda una nueva consulta para empezar."
+            : "No hay citas que coincidan con los filtros seleccionados.";
+        fila.appendChild(celda);
+        tbody.replaceChildren(fila);
         return;
     }
 
-    tbody.innerHTML = lista.map(c => {
-        let badgeClass = "badge-activo";
-        if (c.estado === "Pendiente") badgeClass = "badge-pendiente";
-        if (c.estado === "Cancelada") badgeClass = "badge-inactivo";
-        if (c.estado === "Atendida") badgeClass = "badge-activo";
+    const fragment = document.createDocumentFragment();
+    lista.forEach(cita => {
+        const fila = document.createElement("tr");
+        const paciente = document.createElement("td");
+        const nombre = document.createElement("strong");
+        nombre.textContent = cita.mascota;
+        paciente.appendChild(nombre);
+        const dni = document.createElement("div");
+        dni.className = "table-detail";
+        dni.textContent = cita.dni ? `DNI: ${cita.dni}` : "";
+        paciente.appendChild(dni);
 
-        let botonesAccion = "";
+        const atencion = document.createElement("td");
+        const tipo = document.createElement("strong");
+        tipo.textContent = cita.tipo;
+        atencion.appendChild(tipo);
+        const vet = document.createElement("div");
+        vet.className = "table-detail";
+        vet.textContent = cita.veterinario;
+        atencion.appendChild(vet);
 
+        const fechaHora = document.createElement("td");
+        fechaHora.textContent = `${cita.fecha} · ${cita.hora}`;
+        const estadoCell = document.createElement("td");
+        const badge = document.createElement("span");
+        badge.className = `badge-estado ${claseEstado(cita.estado)}`;
+        badge.textContent = mostrarEstado(cita.estado);
+        estadoCell.appendChild(badge);
+
+        const acciones = document.createElement("td");
         if (rol === "CLIENTE") {
-            botonesAccion = `<span style="font-size: 12px; color: #5b6663;">${c.estado === 'Pendiente' ? 'En revisión' : 'Programada'}</span>`;
+            const detalle = document.createElement("span");
+            detalle.className = "table-detail";
+            detalle.textContent = cita.estado === "PENDIENTE" ? "En revisión" : "Estado de la reserva";
+            acciones.appendChild(detalle);
         } else if (rol === "MEDICO") {
-            botonesAccion = `
-                <div style="display: flex; gap: 6px; flex-wrap: wrap;">
-                    ${c.estado !== 'Atendida' ? `
-                        <button type="button" class="btn-vetcare" style="padding: 4px 8px; font-size: 11.5px;" onclick="marcarAtendida(${c.id})">🩺 Atender</button>
-                    ` : '<span style="color:#176b42; font-weight:bold; font-size:11.5px;">✓ Atendida</span>'}
-                    <a href="historial.html" class="btn-secundario" style="padding: 4px 8px; font-size: 11.5px; text-decoration: none;">Ver Historial</a>
-                </div>
-            `;
+            if (cita.estado !== "ATENDIDA") {
+                acciones.appendChild(crearBotonAccion("Atender", "btn-vetcare", () => marcarAtendida(cita.id)));
+            } else {
+                acciones.appendChild(document.createTextNode("✓ Atendida"));
+            }
+            const farmacia = crearEnlaceFarmacia(cita);
+            if (farmacia) acciones.appendChild(farmacia);
+            const historial = document.createElement("a");
+            historial.href = "historial.html";
+            historial.className = "btn-secundario";
+            historial.textContent = "Ver historial";
+            acciones.appendChild(historial);
+        } else if (cita.estado !== "CANCELADA" && cita.estado !== "ATENDIDA") {
+            acciones.appendChild(crearBotonAccion("Cancelar", "btn-eliminar", () => cancelarCita(cita.id)));
+            if (cita.estado === "PENDIENTE") {
+                acciones.appendChild(crearBotonAccion("Confirmar", "btn-secundario", () => confirmarCita(cita.id)));
+            }
         } else {
-            // RECEPCIONISTA / ADMIN
-            botonesAccion = `
-                <div style="display: flex; gap: 6px; flex-wrap: wrap;">
-                    ${c.estado !== 'Cancelada' && c.estado !== 'Atendida' ? `
-                        <button type="button" class="btn-eliminar" style="padding: 4px 8px; font-size: 11.5px;" onclick="cancelarCita(${c.id})">Cancelar</button>
-                        ${c.estado === 'Pendiente' ? `
-                            <button type="button" class="btn-secundario" style="padding: 4px 8px; font-size: 11.5px;" onclick="confirmarCita(${c.id})">Confirmar</button>
-                        ` : ''}
-                    ` : '<span style="color:#66716e; font-size:11.5px;">Finalizada</span>'}
-                </div>
-            `;
+            acciones.textContent = "Finalizada";
         }
 
-        return `
-            <tr>
-                <td>
-                    <strong>${c.mascota}</strong>
-                    <div style="font-size: 12px; color: #5b6663;">DNI: ${c.dni}</div>
-                </td>
-                <td>
-                    <div><strong>${c.tipo}</strong></div>
-                    <div style="font-size: 12px; color: #5b6663;">${c.veterinario}</div>
-                </td>
-                <td>
-                    <div>📅 ${c.fecha}</div>
-                    <div style="font-size: 12px; color: #5b6663;">⏰ ${c.hora}</div>
-                </td>
-                <td><span class="badge-estado ${badgeClass}">${c.estado}</span></td>
-                <td>${botonesAccion}</td>
-            </tr>
-        `;
-    }).join("");
+        fila.append(paciente, atencion, fechaHora, estadoCell, acciones);
+        fragment.appendChild(fila);
+    });
+    tbody.replaceChildren(fragment);
+}
+
+function crearEnlaceFarmacia(cita) {
+    const propietarioId = Number(cita.id_propietario);
+    const mascotaId = Number(cita.id_mascota);
+    if (!Number.isInteger(propietarioId) || propietarioId <= 0 ||
+        !Number.isInteger(mascotaId) || mascotaId <= 0) {
+        return null;
+    }
+
+    const parametros = new URLSearchParams({
+        propietarioId: String(propietarioId),
+        mascotaId: String(mascotaId),
+        tipo: "BOLETA"
+    });
+    const enlace = document.createElement("a");
+    enlace.href = `farmacia.html?${parametros.toString()}`;
+    enlace.className = "btn-secundario";
+    enlace.textContent = "Abrir farmacia";
+    enlace.title = "Precarga el paciente y valida el documento; no registra una receta.";
+    enlace.addEventListener("click", () => {
+        const propietario = buscarPropietario(propietarioId, propietariosAgenda) ||
+            buscarPropietario(propietarioId, propietarios);
+        const dni = String(cita.dni || (propietario && (propietario.dni || propietario.documento)) || "").trim();
+        if (!dni) return;
+
+        try {
+            sessionStorage.setItem("vetcare_farmacia_handoff", JSON.stringify({
+                propietarioId,
+                dni,
+                creadoEn: Date.now()
+            }));
+        } catch (error) {
+            PatitasUX.toast("No se pudo transferir el documento", "warning", "La farmacia abrirá con los IDs, pero deberás ingresar el documento manualmente.");
+        }
+    });
+    return enlace;
+}
+
+function crearBotonAccion(texto, clase, accion) {
+    const boton = document.createElement("button");
+    boton.type = "button";
+    boton.className = clase;
+    boton.textContent = texto;
+    boton.addEventListener("click", accion);
+    return boton;
+}
+
+function claseEstado(estado) {
+    if (estado === "PENDIENTE") return "badge-pendiente";
+    if (estado === "CANCELADA" || estado === "NO_ASISTIO") return "badge-inactivo";
+    return "badge-activo";
+}
+
+function mostrarEstado(estado) {
+    return estado === "NO_ASISTIO" ? "No asistió" : estado.charAt(0) + estado.slice(1).toLowerCase();
 }
 
 function filtrarCitas() {
-    const q = document.getElementById("buscadorCitas").value.toLowerCase().trim();
-    const est = document.getElementById("filtroEstado").value;
-
-    const filtradas = citas.filter(c => {
-        const coincideTexto = c.mascota.toLowerCase().includes(q) || c.dni.includes(q) || c.tipo.toLowerCase().includes(q);
-        const coincideEstado = est ? c.estado === est : true;
-        return coincideTexto && coincideEstado;
-    });
-
-    renderizarTabla(filtradas);
+    renderizarTabla(obtenerCitasFiltradas());
 }
 
 function confirmarCita(id) {
     const c = citas.find(item => item.id === id);
     if (!c) return;
-    c.estado = "Confirmada";
-    localStorage.setItem("vetcare_citas", JSON.stringify(citas));
+    c.estado = "CONFIRMADA";
+    c.estado_local = true;
+    guardarCitasLocalmente();
     renderizarTabla();
-    mostrarMensaje("Cita confirmada exitosamente.", "exito");
+    PatitasUX.toast("Cita confirmada", "success", "El cambio se guardó en la agenda local.");
 }
 
 function cancelarCita(id) {
     if (!confirm("¿Deseas cancelar esta cita médica?")) return;
     const c = citas.find(item => item.id === id);
     if (!c) return;
-    c.estado = "Cancelada";
-    localStorage.setItem("vetcare_citas", JSON.stringify(citas));
+    c.estado = "CANCELADA";
+    c.estado_local = true;
+    guardarCitasLocalmente();
     renderizarTabla();
-    mostrarMensaje("Cita cancelada.", "info");
+    PatitasUX.toast("Cita cancelada", "info", "El cambio se guardó en la agenda local.");
 }
 
 function marcarAtendida(id) {
     const c = citas.find(item => item.id === id);
     if (!c) return;
-    c.estado = "Atendida";
-    localStorage.setItem("vetcare_citas", JSON.stringify(citas));
+    c.estado = "ATENDIDA";
+    c.estado_local = true;
+    guardarCitasLocalmente();
     renderizarTabla();
-    mostrarMensaje(`Consulta de ${c.mascota} marcada como completada.`, "exito");
+    PatitasUX.toast("Atención completada", "success", `${c.mascota} quedó marcada como atendida en la agenda local.`);
+}
+
+function manejarNavegacionWizard(event) {
+    const siguiente = event.target.closest("[data-next]");
+    const anterior = event.target.closest("[data-back]");
+    if (siguiente) {
+        event.preventDefault();
+        avanzarPaso(Number(siguiente.dataset.next));
+    } else if (anterior) {
+        event.preventDefault();
+        mostrarPaso(Number(anterior.dataset.back));
+    }
+}
+
+function avanzarPaso(siguiente) {
+    if (!validarPaso(pasoActual)) return;
+    if (siguiente === 2) {
+        const tipo = document.getElementById("tipoAtencion").value;
+        const especialidadSugerida = especialidadParaTipo(tipo);
+        if (especialidadSugerida && especialidades.some(item => String(item.id_especialidad || item.id) === String(especialidadSugerida))) {
+            document.getElementById("especialidad").value = String(especialidadSugerida);
+        }
+        const vetActual = veterinarios.find(item => String(obtenerIdVeterinario(item)) === String(veterinarioSeleccionado));
+        if (!vetActual || String(vetActual.id_especialidad) !== document.getElementById("especialidad").value) {
+            veterinarioSeleccionado = null;
+        }
+        renderizarEspecialistas();
+    }
+    if (siguiente === 3) {
+        renderizarHorarios();
+        renderizarResumen();
+    }
+    mostrarPaso(siguiente);
+}
+
+function validarPaso(paso) {
+    if (paso === 1) {
+        const mascota = document.getElementById("mascota");
+        const tipo = document.getElementById("tipoAtencion");
+        if (!mascota.value) {
+            if (mascotasVisibles().length) {
+                PatitasUX.marcarCampo(mascota, false, "Selecciona una mascota activa.");
+                mascota.focus();
+            } else {
+                PatitasUX.toast("Primero registra una mascota", "info", "Usa el enlace «Ir a Mascotas» para agregarla a tu cuenta.");
+            }
+            return false;
+        }
+        if (!tipo.value) {
+            PatitasUX.marcarCampo(tipo, false, "Selecciona el tipo de atención.");
+            tipo.focus();
+            return false;
+        }
+        return true;
+    }
+    if (paso === 2) {
+        if (!document.getElementById("especialidad").value) {
+            PatitasUX.toast("Selecciona una especialidad para continuar.", "warning");
+            return false;
+        }
+        if (!veterinarioSeleccionado) {
+            PatitasUX.marcarCampo(document.getElementById("opcionesVeterinario"), false, "Elige un veterinario disponible.");
+            return false;
+        }
+        return true;
+    }
+    return true;
+}
+
+function mostrarPaso(paso) {
+    pasoActual = paso;
+    document.querySelectorAll(".wizard-step").forEach(section => {
+        section.hidden = Number(section.dataset.step) !== paso;
+    });
+    document.querySelectorAll("[data-step-label]").forEach(item => {
+        const numero = Number(item.dataset.stepLabel);
+        item.classList.toggle("activo", numero === paso);
+        item.classList.toggle("completado", numero < paso);
+        if (numero === paso) item.setAttribute("aria-current", "step");
+        else item.removeAttribute("aria-current");
+    });
+}
+
+function especialidadParaTipo(idTipo) {
+    const mapa = { "1": "1", "2": "1", "3": "2", "4": "5", "5": "2" };
+    return mapa[String(idTipo)] || "";
+}
+
+function renderizarEspecialistas() {
+    const contenedor = document.getElementById("opcionesVeterinario");
+    const idEspecialidad = document.getElementById("especialidad").value;
+    contenedor.replaceChildren();
+    const profesionales = veterinarios.filter(item =>
+        String(item.id_especialidad) === String(idEspecialidad) &&
+        (!item.estado || String(item.estado).toUpperCase() === "ACTIVO") &&
+        (item.disponible === undefined || item.disponible === true || item.disponible === 1 || String(item.disponible) === "1")
+    );
+
+    if (!idEspecialidad || !profesionales.length) {
+        const empty = document.createElement("div");
+        empty.className = "wizard-empty";
+        empty.textContent = idEspecialidad
+            ? "No hay veterinarios activos registrados para esta especialidad."
+            : "Elige una especialidad para ver sus profesionales.";
+        contenedor.appendChild(empty);
+        veterinarioSeleccionado = null;
+        return;
+    }
+
+    profesionales.forEach(item => {
+        const id = String(obtenerIdVeterinario(item));
+        const boton = document.createElement("button");
+        boton.type = "button";
+        boton.className = `vet-option${veterinarioSeleccionado === id ? " seleccionado" : ""}`;
+        boton.dataset.veterinario = id;
+        const nombre = document.createElement("strong");
+        nombre.textContent = `${item.nombres || ""} ${item.apellidos || ""}`.trim();
+        const detalle = document.createElement("small");
+        detalle.textContent = item.colegiatura || "Personal veterinario";
+        boton.append(nombre, detalle);
+        contenedor.appendChild(boton);
+    });
+}
+
+function seleccionarVeterinario(event) {
+    const boton = event.target.closest("[data-veterinario]");
+    if (!boton) return;
+    veterinarioSeleccionado = boton.dataset.veterinario;
+    PatitasUX.marcarCampo(document.getElementById("opcionesVeterinario"), true, "Profesional seleccionado.");
+    renderizarEspecialistas();
+    renderizarHorarios();
+    renderizarResumen();
+}
+
+function horaEnMinutos(valor) {
+    const partes = String(valor || "").split(":");
+    return Number(partes[0]) * 60 + Number(partes[1] || 0);
+}
+
+function horaTexto(minutos) {
+    return `${String(Math.floor(minutos / 60)).padStart(2, "0")}:${String(minutos % 60).padStart(2, "0")}`;
+}
+
+function horariosDelVeterinario(idVeterinario, fecha) {
+    const dia = DIAS_SEMANA[new Date(`${fecha}T12:00:00`).getDay()];
+    return horariosAtencion.filter(item =>
+        String(item.id_veterinario) === String(idVeterinario) &&
+        String(item.dia_semana || "").toUpperCase() === dia
+    );
+}
+
+function duracionSeleccionada() {
+    const tipo = tiposCita.find(item => String(item.id_tipo || item.id) === document.getElementById("tipoAtencion").value);
+    return Number(tipo && tipo.duracion_minutos) || 30;
+}
+
+function horarioOcupado(idVeterinario, fecha, hora) {
+    return citas.some(item =>
+        String(item.id_veterinario) === String(idVeterinario) &&
+        item.fecha === fecha &&
+        item.hora === hora &&
+        ["PENDIENTE", "CONFIRMADA"].includes(normalizarEstado(item.estado))
+    );
+}
+
+function renderizarHorarios() {
+    const contenedor = document.getElementById("opcionesHora");
+    const fecha = document.getElementById("fecha").value;
+    const idTipo = document.getElementById("tipoAtencion").value;
+    const duracion = duracionSeleccionada();
+    const idVet = veterinarioSeleccionado;
+    document.getElementById("hora").value = "";
+    contenedor.replaceChildren();
+    document.getElementById("helperHora").textContent = "";
+
+    if (!fecha || !idVet || !idTipo) {
+        mostrarVacioHorario("Elige mascota, atención, especialista y fecha para ver opciones.");
+        return;
+    }
+    if (fecha < fechaLocalISO(new Date())) {
+        mostrarVacioHorario("La fecha no puede ser anterior a hoy.");
+        return;
+    }
+
+    const horarios = horariosDelVeterinario(idVet, fecha);
+    const opciones = [];
+    horarios.forEach(turno => {
+        const inicio = horaEnMinutos(turno.hora_inicio);
+        const fin = horaEnMinutos(turno.hora_fin);
+        for (let minuto = inicio; minuto + duracion <= fin; minuto += 30) {
+            const hora = horaTexto(minuto);
+            if (!horarioOcupado(idVet, fecha, hora)) opciones.push(hora);
+        }
+    });
+
+    if (!opciones.length) {
+        mostrarVacioHorario(horarios.length
+            ? "No quedan horarios libres para esta fecha. Prueba otro día."
+            : "Este profesional no tiene un turno cargado para el día seleccionado.");
+        return;
+    }
+
+    opciones.forEach(hora => {
+        const boton = document.createElement("button");
+        boton.type = "button";
+        boton.className = "slot-option";
+        boton.dataset.hora = hora;
+        boton.textContent = hora;
+        contenedor.appendChild(boton);
+    });
+}
+
+function mostrarVacioHorario(mensaje) {
+    const empty = document.createElement("div");
+    empty.className = "wizard-empty";
+    empty.textContent = mensaje;
+    document.getElementById("opcionesHora").appendChild(empty);
+}
+
+function seleccionarHorario(event) {
+    const boton = event.target.closest("[data-hora]");
+    if (!boton) return;
+    document.getElementById("hora").value = boton.dataset.hora;
+    document.querySelectorAll(".slot-option").forEach(item => {
+        item.classList.toggle("seleccionado", item === boton);
+    });
+    document.getElementById("helperHora").textContent = `Seleccionaste las ${boton.dataset.hora}.`;
+    renderizarResumen();
+}
+
+function actualizarPropietarioSeleccionado() {
+    const mascota = mascotaSeleccionada();
+    const contenedor = document.getElementById("propietarioSeleccionado");
+    if (!mascota || obtenerRolActual() === "CLIENTE") {
+        contenedor.hidden = true;
+        return;
+    }
+    const propietario = buscarPropietario(obtenerIdPropietario(mascota));
+    contenedor.textContent = propietario
+        ? `Propietario: ${propietario.nombres || ""} ${propietario.apellidos || ""} · DNI ${propietario.dni || "no registrado"}`.trim()
+        : "No se encontró el propietario asociado a esta mascota.";
+    contenedor.hidden = false;
+}
+
+function renderizarResumen() {
+    const mascota = mascotaSeleccionada();
+    const tipo = tiposCita.find(item => String(item.id_tipo || item.id) === document.getElementById("tipoAtencion").value);
+    const veterinario = veterinarios.find(item => String(obtenerIdVeterinario(item)) === String(veterinarioSeleccionado));
+    const especialidad = especialidades.find(item => String(item.id_especialidad || item.id) === document.getElementById("especialidad").value);
+    const fecha = document.getElementById("fecha").value;
+    const hora = document.getElementById("hora").value;
+    const valores = [
+        mascota && `🐾 ${mascota.nombre}`,
+        tipo && tipo.nombre,
+        especialidad && especialidad.nombre,
+        veterinario && `${veterinario.nombres || ""} ${veterinario.apellidos || ""}`.trim(),
+        fecha && hora && `${fecha} · ${hora}`
+    ].filter(Boolean);
+    document.getElementById("resumenCita").textContent = valores.length
+        ? valores.join("  |  ")
+        : "Selecciona una fecha para consultar los horarios.";
+}
+
+function cambiarEstadoServicio(estado, texto) {
+    const indicador = document.getElementById("estadoServicio");
+    indicador.dataset.state = estado;
+    document.getElementById("estadoServicioTexto").textContent = texto;
+}
+
+function validarDisponibilidadAntesDeEnviar(fecha, hora) {
+    if (horarioOcupado(veterinarioSeleccionado, fecha, hora)) {
+        renderizarHorarios();
+        PatitasUX.toast("Ese horario ya no aparece disponible.", "warning", "Selecciona otra hora.");
+        return false;
+    }
+    return true;
 }
 
 async function guardarCita(event) {
     event.preventDefault();
+    if (!validarPaso(1) || !validarPaso(2)) {
+        mostrarPaso(!document.getElementById("mascota").value || !document.getElementById("tipoAtencion").value ? 1 : 2);
+        return;
+    }
 
-    const rol = obtenerRolActual();
-    const dniInput = document.getElementById("dniPropietario");
-    const dni = (dniInput && dniInput.value.trim()) ? dniInput.value.trim() : "72345678";
-    const mascota = document.getElementById("mascota").value.trim();
-    const tipo = document.getElementById("tipoAtencion").value;
-    const vetEl = document.getElementById("veterinario");
-    const veterinario = (vetEl && vetEl.value) ? vetEl.value : "Dr. Rodrigo Pacheco (General)";
+    const mascota = mascotaSeleccionada();
+    const tipo = tiposCita.find(item => String(item.id_tipo || item.id) === document.getElementById("tipoAtencion").value);
+    const veterinario = veterinarios.find(item => String(obtenerIdVeterinario(item)) === String(veterinarioSeleccionado));
+    const propietarioId = obtenerIdPropietario(mascota);
+    const propietario = buscarPropietario(propietarioId);
+    const usuarioDni = String(usuarioActual.dni || usuarioActual.documento || "").trim();
+    const dni = String((propietario && (propietario.dni || propietario.documento)) ||
+        (String(idPropietarioActual()) === String(propietarioId) ? usuarioDni : "")).trim();
     const fecha = document.getElementById("fecha").value;
     const hora = document.getElementById("hora").value;
     const motivo = document.getElementById("motivo").value.trim();
 
-    const estadoInicial = (rol === "CLIENTE") ? "Pendiente" : "Confirmada";
-
-    const xmlPayload = `
-        <crearCitaRequest>
-            <dniPropietario>${dni}</dniPropietario>
-            <mascota>${mascota}</mascota>
-            <tipo>${tipo}</tipo>
-            <veterinario>${veterinario}</veterinario>
-            <fecha>${fecha}</fecha>
-            <hora>${hora}</hora>
-            <motivo>${motivo}</motivo>
-        </crearCitaRequest>
-    `;
-
-    try {
-        await fetch(`${URL_SERVICIO}/crear`, {
-            method: "POST",
-            headers: { "Content-Type": "text/xml" },
-            body: xmlPayload
-        });
-    } catch (e) {
-        console.warn("Backend 8007 no disponible o CORS, guardando localmente.");
+    if (!fecha || fecha < fechaLocalISO(new Date())) {
+        PatitasUX.toast("Selecciona una fecha válida.", "warning");
+        mostrarPaso(3);
+        return;
     }
+    if (!hora) {
+        PatitasUX.marcarCampo(document.getElementById("opcionesHora"), false, "Selecciona uno de los horarios sugeridos.");
+        mostrarPaso(3);
+        return;
+    }
+    if (!propietarioId || !dni) {
+        PatitasUX.toast("Faltan datos del propietario", "error", "Verifica el DNI asociado a la mascota antes de agendar.");
+        mostrarPaso(1);
+        return;
+    }
+    if (!validarDisponibilidadAntesDeEnviar(fecha, hora)) return;
 
-    const nuevaCita = {
-        id: Date.now(),
-        dni,
-        mascota,
-        tipo,
-        veterinario,
+    const datosCita = {
+        id_propietario: propietarioId,
+        id_mascota: obtenerIdMascota(mascota),
+        id_veterinario: obtenerIdVeterinario(veterinario),
+        id_tipo: tipo.id_tipo || tipo.id,
+        dni_propietario: dni,
+        mascota: mascota.nombre,
+        tipo: tipo.nombre,
+        veterinario: `${veterinario.nombres || ""} ${veterinario.apellidos || ""}`.trim(),
         fecha,
         hora,
-        motivo,
-        estado: estadoInicial
+        motivo
     };
+    const boton = document.getElementById("btnSubmitCita");
+    PatitasUX.setLoading(boton, true, "Validando horario en 8007...");
+    let sincronizada = false;
+    let codigoCita = "";
+    let estado = "PENDIENTE";
+    let notificacionEnviada = false;
+    let detalleNotificacion = "";
 
-    citas.unshift(nuevaCita);
-    localStorage.setItem("vetcare_citas", JSON.stringify(citas));
-    document.getElementById("formCita").reset();
-    renderizarTabla();
+    try {
+        try {
+            const resultado = await PatitasAPI.crearCita(datosCita);
+            sincronizada = true;
+            codigoCita = resultado.codigo;
+            estado = normalizarEstado(resultado.estado || "CONFIRMADA");
+            cambiarEstadoServicio("online", "Reserva validada y registrada por el servicio 8007.");
+        } catch (error) {
+            if (!(error instanceof TypeError) && !/Failed to fetch|NetworkError|Load failed/i.test(error.message)) {
+                throw error;
+            }
+            cambiarEstadoServicio("error", "Servicio 8007 no disponible; si continúas, la cita quedará solo en este navegador.");
+        }
 
-    if (rol === "CLIENTE") {
-        mostrarMensaje(`¡Tu solicitud de cita para ${mascota} ha sido enviada! Te confirmaremos por correo.`, "exito");
-    } else {
-        mostrarMensaje(`¡Cita médica agendada para ${mascota} el ${fecha}!`, "exito");
+        const nuevaCita = normalizarCita({
+            ...datosCita,
+            id_cita: Date.now(),
+            codigo_cita: codigoCita || `LOCAL-${Date.now()}`,
+            estado: sincronizada ? estado : "PENDIENTE",
+            origen_local: !sincronizada
+        });
+
+        if (sincronizada) {
+            const contactoPropietario = propietario ||
+                buscarPropietario(propietarioId, propietariosAgenda);
+            const correoPropietario = String(
+                (contactoPropietario && (contactoPropietario.email || contactoPropietario.correo)) ||
+                (String(idPropietarioActual()) === String(propietarioId) &&
+                    (usuarioActual.email || usuarioActual.correo || usuarioActual.correo_electronico)) || ""
+            ).trim();
+            const telefonoPropietario = String(
+                (contactoPropietario && (contactoPropietario.telefono || contactoPropietario.celular)) ||
+                (String(idPropietarioActual()) === String(propietarioId) &&
+                    (usuarioActual.telefono || usuarioActual.celular)) || ""
+            ).trim();
+            const destinatario = correoPropietario || telefonoPropietario;
+            if (destinatario) {
+                try {
+                    await PatitasAPI.enviarNotificacion({
+                        idPropietario: propietarioId,
+                        destinatario,
+                        canal: correoPropietario ? "EMAIL" : "SMS",
+                        tipo: "CONFIRMACION_CITA",
+                        mensaje: `Cita ${codigoCita || ""} confirmada para ${mascota.nombre} el ${fecha} a las ${hora}.`
+                    });
+                    notificacionEnviada = true;
+                } catch (error) {
+                    detalleNotificacion = error.message;
+                }
+            } else {
+                detalleNotificacion = "No hay correo ni teléfono de contacto registrado.";
+            }
+        }
+
+        citas.unshift(nuevaCita);
+        guardarCitasLocalmente();
+        renderizarTabla();
+        document.getElementById("formCita").reset();
+        document.getElementById("fecha").min = fechaLocalISO(new Date());
+        document.getElementById("fecha").value = fechaLocalISO(new Date());
+        document.getElementById("hora").value = "";
+        veterinarioSeleccionado = null;
+        document.getElementById("especialidad").value = "";
+        document.getElementById("motivo").value = "";
+        actualizarPropietarioSeleccionado();
+        renderizarEspecialistas();
+        mostrarPaso(1);
+
+        if (sincronizada) {
+            PatitasUX.toast(
+                notificacionEnviada ? "Cita y notificación registradas" : "Cita registrada; notificación pendiente",
+                notificacionEnviada ? "success" : "warning",
+                `${nuevaCita.codigo_cita} · ${fecha} a las ${hora}. ${detalleNotificacion}`
+            );
+        } else {
+            PatitasUX.toast("Guardada solo en este navegador", "warning", "El servicio no confirmó la cita. Vuelve a intentarlo cuando 8007 esté disponible.");
+        }
+    } catch (error) {
+        cambiarEstadoServicio("error", "No se pudo registrar la cita en el servicio 8007.");
+        PatitasUX.toast("No se pudo agendar la cita", "error", error.message);
+    } finally {
+        PatitasUX.setLoading(boton, false);
     }
 }
 
-function mostrarMensaje(texto, tipo) {
-    const box = document.getElementById("mensajeAlerta");
-    box.textContent = texto;
-    box.style.display = "block";
-    box.className = tipo === "exito" ? "mensaje mensaje-exito" : "mensaje mensaje-info";
-    setTimeout(() => { box.style.display = "none"; }, 3500);
+function guardarCitasLocalmente() {
+    const registros = citas.map(cita => ({
+        id_cita: cita.id,
+        codigo_cita: cita.codigo_cita,
+        id_propietario: cita.id_propietario,
+        id_mascota: cita.id_mascota,
+        id_veterinario: cita.id_veterinario,
+        id_tipo: cita.id_tipo,
+        fecha: cita.fecha,
+        hora: cita.hora,
+        motivo: cita.motivo,
+        estado: cita.estado
+    }));
+    VetcareDB.saveTableData("citas", registros);
+    localStorage.setItem("vetcare_citas", JSON.stringify(citas));
 }
 </script>
 

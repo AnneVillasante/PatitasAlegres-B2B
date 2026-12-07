@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>VetCare | Tienda de accesorios</title>
-    <link rel="stylesheet" href="css/estilos.css">
+    <link rel="stylesheet" href="css/base.css">
 
     <style>
         .catalogo {
@@ -120,6 +120,7 @@
         <section class="panel">
             <h2 id="tituloSeccion">Accesorios para tu mascota</h2>
             <p id="descSeccion">Explora nuestros productos y elige tus favoritos.</p>
+            <p id="estadoCatalogo" class="ux-service-status" role="status" aria-live="polite">Cargando catálogo...</p>
 
             <label for="busqueda">Buscar producto:</label>
             <input
@@ -173,7 +174,7 @@
                 </button>
             </div>
 
-            <p id="mensaje" class="mensaje"></p>
+            <p id="mensaje" class="mensaje" role="status" aria-live="polite"></p>
         </aside>
 
     </div>
@@ -184,6 +185,7 @@
 </footer>
 
 <script src="js/roles.js"></script>
+<script src="js/ux-helpers.js"></script>
 <script>
     const API = "http://127.0.0.1:3000/api/productos";
 
@@ -243,6 +245,9 @@
 
             mostrarCategorias(categorias);
             mostrarProductos();
+            const estado = document.getElementById("estadoCatalogo");
+            estado.dataset.state = "online";
+            estado.textContent = "Catálogo conectado al servicio de tienda.";
         } catch (error) {
             productos = PRODUCTOS_INICIALES;
             const categoriasDemo = [
@@ -255,6 +260,9 @@
             ];
             mostrarCategorias(categoriasDemo);
             mostrarProductos();
+            const estado = document.getElementById("estadoCatalogo");
+            estado.dataset.state = "error";
+            estado.textContent = "Tienda no disponible; se muestra un catálogo de demostración. Stock y pedidos no están confirmados.";
         }
     }
 
@@ -311,7 +319,7 @@
 
         if (filtrados.length === 0) {
             catalogo.innerHTML =
-                '<p class="vacio">No hay productos para mostrar en esta categoría.</p>';
+                '<div class="ux-empty-state">No encontramos productos. Prueba otra categoría o cambia la búsqueda.</div>';
             return;
         }
 
@@ -353,7 +361,7 @@
 
         if (item) {
             if (item.cantidad >= Number(producto.stock)) {
-                alert("No hay suficiente stock.");
+                PatitasUX.toast("Stock insuficiente", "warning", "No quedan más unidades disponibles de este producto.");
                 return;
             }
             item.cantidad++;
@@ -374,7 +382,7 @@
         const nuevaCantidad = item.cantidad + cambio;
 
         if (nuevaCantidad > Number(producto.stock)) {
-            alert("No hay suficiente stock.");
+            PatitasUX.toast("Stock máximo alcanzado", "warning", "No quedan más unidades disponibles de este producto.");
             return;
         }
 
@@ -465,6 +473,7 @@
 
         if (carrito.length === 0) {
             mensaje.textContent = "Primero agrega productos al carrito.";
+            PatitasUX.toast("Tu carrito está vacío", "info", "Agrega productos antes de continuar.");
             return;
         }
 
@@ -476,9 +485,11 @@
             const tipoComp = document.getElementById("tipoComprobante").value;
             const nroComp = `VTA-${new Date().getFullYear()}-${Math.floor(1000 + Math.random() * 9000)}`;
 
-            alert(`🎉 ¡Venta Emitida en Caja!\n\nComprobante: ${tipoComp} N° ${nroComp}\nCliente: ${cliente}\nTotal cobrado: S/ ${totalSoles}\n\nTransacción enviada al microservicio de Ventas (puerto 3000).`);
+            PatitasUX.toast("Venta preparada en caja", "warning",
+                `${tipoComp} ${nroComp} · ${cliente} · S/ ${totalSoles}. No se envió al servicio de ventas.`);
         } else {
-            alert(`¡Pedido realizado con éxito!\nTotal a pagar: S/ ${totalSoles}\nGracias por tu compra en VetCare. Puedes recogerlo en clínica o recibirlo a domicilio.`);
+            PatitasUX.toast("Pedido preparado", "warning",
+                `Total S/ ${totalSoles}. No se confirmó ni envió al servicio de tienda.`);
         }
 
         vaciarCarrito();

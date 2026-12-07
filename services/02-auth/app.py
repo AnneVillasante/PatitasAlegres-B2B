@@ -153,7 +153,6 @@ def iniciar_sesion():
 
     email = datos.get("email", "")
     password = datos.get("password", "")
-    rol_seleccionado = datos.get("rol", "")
 
     if not isinstance(email, str):
         email = ""
@@ -161,22 +160,13 @@ def iniciar_sesion():
     if not isinstance(password, str):
         password = ""
 
-    if not isinstance(rol_seleccionado, str):
-        rol_seleccionado = ""
-
     email = email.strip().lower()
-    rol_seleccionado = rol_seleccionado.strip().upper()
-    alias_roles = {
-        "VETERINARIO": "MEDICO",
-        "RECEPCION": "RECEPCIONISTA"
-    }
-    rol_seleccionado = alias_roles.get(rol_seleccionado, rol_seleccionado)
 
-    if not email or not password or not rol_seleccionado:
+    if not email or not password:
         return jsonify({
             "ok": False,
             "mensaje": (
-                "Completa el correo, la contrasena y el rol."
+                "Completa el correo y la contrasena."
             )
         }), 400
 
@@ -256,16 +246,6 @@ def iniciar_sesion():
                 "ok": False,
                 "mensaje": "Credenciales incorrectas."
             }), 401
-
-        # Verificar el rol guardado en MySQL
-        if nombre_rol.upper() != rol_seleccionado:
-            return jsonify({
-                "ok": False,
-                "mensaje": (
-                    "El rol seleccionado no corresponde "
-                    "a tu cuenta."
-                )
-            }), 403
 
         cursor.execute(
             """
@@ -366,6 +346,9 @@ TABLAS_SENSIBLES_AUTH = {"usuarios", "roles", "permisos", "roles_permisos", "ses
 @app.before_request
 def proteger_api_db():
     """Exige JWT para el puente CRUD y limita operaciones administrativas."""
+    if request.method == "OPTIONS":
+        return "", 200
+
     if not request.path.startswith("/api/db/"):
         return None
 

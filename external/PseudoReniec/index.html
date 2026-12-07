@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>PseudoRENIEC - Portal de Identidad</title>
+  <style>
+    :root { font-family: "Segoe UI", system-ui, sans-serif; color: #1e293b; background: #eef2f6; }
+    body { margin: 0; padding: 20px; }
+    .container { max-width: 960px; margin: 0 auto; padding: 24px; background: white; border-radius: 12px; box-shadow: 0 4px 16px #00000014; }
+    .login { max-width: 380px; margin-top: 70px; }
+    .header { display: flex; justify-content: space-between; align-items: center; gap: 16px; border-bottom: 2px solid #0f4c81; padding-bottom: 12px; margin-bottom: 20px; }
+    h1, h2, h3 { color: #0f4c81; margin-top: 0; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px; margin-bottom: 12px; }
+    input, button { box-sizing: border-box; padding: 10px; border: 1px solid #cbd5e1; border-radius: 6px; font: inherit; }
+    button { background: #0f4c81; color: white; border: 0; cursor: pointer; font-weight: 600; }
+    button:hover { background: #0a365c; }
+    .secondary { background: #64748b; }
+    table { width: 100%; border-collapse: collapse; margin-top: 14px; font-size: 13px; }
+    th, td { border-bottom: 1px solid #e2e8f0; padding: 10px; text-align: left; }
+    th { background: #f8fafc; color: #334155; }
+    .badge { background: #dcfce7; color: #166534; padding: 3px 8px; border-radius: 12px; font-weight: 600; font-size: 11px; }
+    .hidden { display: none; }
+    .muted, #message { color: #64748b; }
+    @media (max-width: 600px) { body { padding: 10px; } .container { padding: 16px; overflow-x: auto; } .header { align-items: flex-start; } }
+  </style>
+</head>
+<body>
+  <section id="loginBox" class="container login">
+    <h2>Acceso Operador RENIEC</h2>
+    <p class="muted">Usuario demo: <b>admin</b> | Clave demo: <b>1234</b></p>
+    <form id="loginForm" class="grid">
+      <input id="username" value="admin" autocomplete="username" placeholder="Usuario" required>
+      <input id="password" type="password" value="1234" autocomplete="current-password" placeholder="Contraseña" required>
+      <button type="submit">Ingresar al Sistema</button>
+    </form>
+  </section>
+
+  <main id="appBox" class="container hidden">
+    <header class="header">
+      <div>
+        <h1>PseudoRENIEC - Registro Nacional de Identificación</h1>
+        <small class="muted">Servicio B2B conectado a Patitas Alegre ESB</small>
+      </div>
+      <button id="logout" class="secondary" type="button">Salir</button>
+    </header>
+
+    <h3>Registrar Nuevo Ciudadano (DNI)</h3>
+    <form id="personForm">
+      <div class="grid">
+        <input id="dni" inputmode="numeric" maxlength="8" pattern="[0-9]{8}" placeholder="DNI (8 dígitos)" required>
+        <input id="nombres" placeholder="Nombres" required>
+        <input id="apellidoPaterno" placeholder="Apellido Paterno">
+        <input id="apellidoMaterno" placeholder="Apellido Materno">
+        <input id="direccion" placeholder="Dirección">
+      </div>
+      <button type="submit">Guardar en Padrón RENIEC</button>
+    </form>
+
+    <p id="message" role="status" aria-live="polite"></p>
+    <hr>
+    <div class="header">
+      <h3>Padrón Registrado (<span id="count">0</span>)</h3>
+      <input id="search" placeholder="Buscar por DNI o apellidos..." aria-label="Buscar en el padrón">
+    </div>
+    <table>
+      <thead><tr><th>DNI</th><th>Nombres</th><th>Apellidos</th><th>Dirección</th><th>Estado</th></tr></thead>
+      <tbody id="people"></tbody>
+    </table>
+  </main>
+
+  <script>
+    let people = [];
+    const message = document.getElementById("message");
+
+    async function requestJson(url, options) {
+      const response = await fetch(url, options);
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || data.mensaje || `Error HTTP ${response.status}`);
+      return data;
+    }
+
+    function render() {
+      const query = document.getElementById("search").value.trim().toLowerCase();
+      const filtered = people.filter((person) =>
+        person.dni.includes(query) ||
+        `${person.nombres} ${person.apellidoPaterno || ""} ${person.apellidoMaterno || ""}`.toLowerCase().includes(query)
+      );
+      document.getElementById("count").textContent = filtered.length;
+      const body = document.getElementById("people");
+      body.replaceChildren();
+      filtered.forEach((person) => {
+        const row = body.insertRow();
+        [person.dni, person.nombres, `${person.apellidoPaterno || ""} ${person.apellidoMaterno || ""}`.trim(), person.direccion || "-"].forEach((value) => {
+          row.insertCell().textContent = value;
+        });
+        const state = document.createElement("span");
+        state.className = "badge";
+        state.textContent = person.estado || "ACTIVO";
+        row.insertCell().append(state);
+      });
+    }
+
+    async function loadPeople() {
+      people = await requestJson("/api/reniec/personas");
+      render();
+    }
+
+    document.getElementById("loginForm").addEventListener("submit", async (event) => {
+      event.preventDefault();
+      if (document.getElementById("username").value !== "admin" || document.getElementById("password").value !== "1234") {
+        alert("Credenciales inválidas (usa admin / 1234)");
+        return;
+      }
+      document.getElementById("loginBox").classList.add("hidden");
+      document.getElementById("appBox").classList.remove("hidden");
+      try {
+        await loadPeople();
+        message.textContent = "";
+      } catch (error) {
+        message.textContent = `No se pudo cargar el padrón: ${error.message}`;
+      }
+    });
+
+    document.getElementById("logout").addEventListener("click", () => {
+      document.getElementById("appBox").classList.add("hidden");
+      document.getElementById("loginBox").classList.remove("hidden");
+    });
+    document.getElementById("search").addEventListener("input", render);
+
+    document.getElementById("personForm").addEventListener("submit", async (event) => {
+      event.preventDefault();
+      const payload = {
+        dni: document.getElementById("dni").value.trim(),
+        nombres: document.getElementById("nombres").value.trim(),
+        apellidoPaterno: document.getElementById("apellidoPaterno").value.trim(),
+        apellidoMaterno: document.getElementById("apellidoMaterno").value.trim(),
+        direccion: document.getElementById("direccion").value.trim()
+      };
+      try {
+        const result = await requestJson("/api/reniec/personas", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload)
+        });
+        event.currentTarget.reset();
+        message.textContent = result.mensaje;
+        await loadPeople();
+      } catch (error) {
+        message.textContent = error.message;
+      }
+    });
+  </script>
+</body>
+</html>

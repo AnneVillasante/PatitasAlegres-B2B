@@ -10,7 +10,8 @@ Este documento detalla el procedimiento paso a paso para configurar la base de d
 Desde la raíz del proyecto, el comando recomendado es:
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File .\scripts\start-all.ps1
+cd
+   
 ```
 
 Este flujo inicia la infraestructura Docker disponible, los microservicios,

@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>VetCare | Gestión de Mascotas y Pacientes</title>
-    <link rel="stylesheet" href="css/estilos.css">
+    <link rel="stylesheet" href="css/base.css">
     <style>
         .grid-mascotas {
             display: grid;
@@ -99,6 +99,7 @@
                 <div>
                     <h2>Pacientes Registrados</h2>
                     <p style="margin-bottom: 0;">Consulta expedientes, razas, microchips y alergias de los animales.</p>
+                    <p id="estadoDatos" class="ux-service-status" role="status" aria-live="polite">Cargando expedientes...</p>
                 </div>
                 <span id="conteoMascotas" class="badge badge-info" style="font-size: 12px;">4 Mascotas</span>
             </div>
@@ -193,6 +194,7 @@
 
 <script src="js/roles.js"></script>
 <script src="js/database-manager.js"></script>
+<script src="js/ux-helpers.js"></script>
 
 <script>
     let especieFiltro = "TODAS";
@@ -206,15 +208,30 @@
         5: "🦎"  // Reptil
     };
 
-    document.addEventListener("DOMContentLoaded", () => {
+    document.addEventListener("DOMContentLoaded", async () => {
         inicializarRolesUI("mascotas");
         actualizarSelectRazas();
-        cargarMascotas();
+        try {
+            await cargarMascotas();
+        } catch (error) {
+            listaMascotas = [];
+            renderizarMascotas();
+            const estado = document.getElementById("estadoDatos");
+            estado.dataset.state = "error";
+            estado.textContent = "No se pudieron cargar los expedientes por un problema de autorización o conexión.";
+            PatitasUX.toast("No se pudieron cargar los expedientes", "error",
+                error instanceof Error ? error.message : "Verifica tu sesión e inténtalo nuevamente.");
+        }
     });
 
     async function cargarMascotas() {
         listaMascotas = await VetcareDB.fetchTableData("mascotas");
         renderizarMascotas();
+        const estado = document.getElementById("estadoDatos");
+        estado.dataset.state = VetcareDB.isLive ? "online" : "error";
+        estado.textContent = VetcareDB.isLive
+            ? "Expedientes sincronizados con el servicio."
+            : "Servicio no disponible; se muestran los datos guardados en este navegador.";
     }
 
     function actualizarSelectRazas() {
@@ -329,10 +346,10 @@
                 </div>
 
                 <div style="display: flex; gap: 8px; margin-top: 14px; border-top: 1px solid var(--vet-border); padding-top: 12px;">
-                    <button class="btn-secundario btn-sm" style="flex: 1;" onclick="editarMascota(${m.id_mascota})">
+                    <button type="button" class="btn-secundario btn-sm" style="flex: 1;" onclick="editarMascota(${m.id_mascota})">
                         ✏️ Editar
                     </button>
-                    <button class="btn-eliminar btn-sm" onclick="eliminarMascota(${m.id_mascota}, '${m.nombre}')">
+                    <button type="button" class="btn-eliminar btn-sm" onclick="eliminarMascota(${m.id_mascota}, '${m.nombre}', this)">
                         🗑️
                     </button>
                 </div>
@@ -376,6 +393,7 @@
     async function guardarMascota(e) {
         e.preventDefault();
         const idEdit = document.getElementById("editMascotaId").value;
+        const boton = document.getElementById("btnSubmitMascota");
 
         const record = {
             nombre: document.getElementById("nombreMascota").value.trim(),
@@ -391,21 +409,44 @@
             estado: "ACTIVO"
         };
 
-        if (idEdit) {
-            await VetcareDB.updateRecord("mascotas", idEdit, record);
-        } else {
-            record.codigo = "MAS-" + String(listaMascotas.length + 1).padStart(3, "0");
-            await VetcareDB.createRecord("mascotas", record);
+        try {
+            await PatitasUX.conCarga(boton, "Guardando...", async () => {
+                if (idEdit) {
+                    await VetcareDB.updateRecord("mascotas", idEdit, record);
+                } else {
+                    record.codigo = "MAS-" + String(listaMascotas.length + 1).padStart(3, "0");
+                    await VetcareDB.createRecord("mascotas", record);
+                }
+                await cargarMascotas();
+            });
+            limpiarFormulario();
+            PatitasUX.toast(
+                VetcareDB.isLive ? "Expediente guardado" : "Expediente guardado localmente",
+                VetcareDB.isLive ? "success" : "warning",
+                VetcareDB.isLive ? "Los datos se sincronizaron con el servicio." : "El servicio no confirmó los cambios."
+            );
+        } catch (error) {
+            PatitasUX.toast("No se pudo guardar el expediente", "error",
+                error instanceof Error ? error.message : "Inténtalo nuevamente.");
         }
-
-        limpiarFormulario();
-        await cargarMascotas();
     }
 
-    async function eliminarMascota(id, nombre) {
+    async function eliminarMascota(id, nombre, boton) {
         if (confirm(`¿Estás seguro de dar de baja o eliminar el expediente de ${nombre}?`)) {
-            await VetcareDB.deleteRecord("mascotas", id);
-            await cargarMascotas();
+            try {
+                await PatitasUX.conCarga(boton, "Eliminando...", async () => {
+                    await VetcareDB.deleteRecord("mascotas", id);
+                    await cargarMascotas();
+                });
+                PatitasUX.toast(
+                    VetcareDB.isLive ? "Expediente eliminado" : "Expediente eliminado localmente",
+                    VetcareDB.isLive ? "success" : "warning",
+                    VetcareDB.isLive ? "El cambio se sincronizó con el servicio." : "El servicio no confirmó el cambio."
+                );
+            } catch (error) {
+                PatitasUX.toast("No se pudo eliminar el expediente", "error",
+                    error instanceof Error ? error.message : "Inténtalo nuevamente.");
+            }
         }
     }
 </script>

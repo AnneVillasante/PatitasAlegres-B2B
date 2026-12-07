@@ -1,0 +1,77 @@
+.soa-monitor {
+    margin: 20px 0;
+}
+
+.soa-monitor[hidden],
+.soa-access-warning[hidden] {
+    display: none;
+}
+
+.soa-access-warning {
+    margin: 20px 0;
+    padding: 12px 15px;
+    border: 1px solid #f2d89b;
+    border-left: 4px solid #e6a700;
+    border-radius: 8px;
+    background: #fff7e6;
+    color: #76520d;
+    font-size: 13px;
+}
+
+.soa-monitor-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 14px;
+    flex-wrap: wrap;
+}
+
+.soa-monitor-header h2 {
+    margin-bottom: 5px;
+    color: var(--vet-primary);
+}
+
+.soa-monitor-header p {
+    margin-bottom: 0;
+    color: var(--vet-muted);
+}
+
+.soa-service-list {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+    gap: 10px;
+    padding: 0;
+    margin: 16px 0 0;
+    list-style: none;
+}
+
+.soa-service {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+    padding: 12px 14px;
+    border: 1px solid var(--vet-border);
+    border-radius: 8px;
+    background: var(--vet-white);
+}
+
+.soa-service strong {
+    font-size: 12px;
+    color: var(--vet-muted);
+    text-align: right;
+}
+
+.soa-service[data-state="online"] strong {
+    color: #176b42;
+}
+
+.soa-service[data-state="error"] strong {
+    color: #8a5a00;
+}
+
+.soa-monitor-updated {
+    margin: 12px 0 0;
+    color: var(--vet-muted);
+    font-size: 12px;
+}
