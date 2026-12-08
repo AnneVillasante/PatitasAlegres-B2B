@@ -1,6 +1,6 @@
 # Auditoría técnica — PatitasAlegres-B2B
 
-**Fecha:** 2026-11-28  
+**Fecha:** 2026-12-07
 **Alcance:** backend, frontend, autenticación, persistencia, configuración, Docker, WSO2/SOAP y pruebas.  
 **Tipo:** revisión estática del ZIP y correcciones aplicadas. No equivale a certificación de seguridad ni a pruebas integrales en ejecución.
 
@@ -22,6 +22,20 @@ Se identificaron y corrigieron vulnerabilidades y errores concretos en el puente
 | `frontend/usuario/index.html` | Si fallaba el login, el frontend iniciaba sesión offline asignando un rol desde localStorage | Se eliminó el bypass offline: sin autenticación del backend no se abre el dashboard. |
 | `database/seed-data.sql` | Los hashes BCrypt de las cuentas `admin@clinica.com` y `admin.demo@vetcare.com` no correspondían a las contraseñas declaradas/documentadas | Se reemplazaron por hashes BCrypt válidos para `admin123` y `Admin2026!`, respectivamente. |
 | `config/puertos.json`, `config/servicios.json` | El ESB figuraba como 8280, mientras WSO2/contratos/manuales usan 8290 | Se unificó la configuración del ESB en 8290. |
+| `docker-compose.yml` y scripts | El frontend, Adminer y Mascotas tenían puertos sin normalizar o inconsistentes | Se asignó Frontend `8085:80`, Adminer `8081:8080` y Mascotas `8004:8081`; el puerto interno de Mascotas permanece en 8081. |
+
+## Mapa de puertos revalidado
+
+| Capa | Servicio | Puerto host | Puerto contenedor |
+|---|---|---:|---:|
+| Interfaz | Frontend usuario | 8085 | 80 |
+| Administración | Adminer | 8081 | 8080 |
+| Datos | MySQL | 3307 | 3306 |
+| Mensajería | ActiveMQ consola / OpenWire / STOMP | 8161 / 61616 / 61613 | 8161 / 61616 / 61613 |
+| Microservicios | Registro / Auth / Propietarios / Mascotas / Personal / Ventas / Citas / Farmacia / Pagos / Notificaciones | 8080 / 5000 / 8003 / 8004 / 8005 / 3000 / 8007 / 8008 / 8009 / 8010 | Puertos internos respectivos |
+| Integración | SOAP Adapter | 8099 | 8099 |
+| Integración | WSO2 MI HTTP / HTTPS | 8290 / 8253 | 8290 / 8253 |
+| Externos simulados | PseudoRENIEC / PseudoSUNAT | 9001 / 9002 | 9001 / 9002 |
 
 ## Importante para bases de datos ya creadas
 

@@ -12,7 +12,7 @@ class EsbClient
 
     public function __construct()
     {
-        $this->baseUrl = rtrim($_ENV['ESB_URL'] ?? 'http://localhost:8280/services', '/');
+        $this->baseUrl = rtrim($_ENV['ESB_URL'] ?? 'http://localhost:8290/services', '/');
         $this->timeout = max(1, (int) ($_ENV['ESB_TIMEOUT'] ?? 30));
         $this->habilitado = filter_var(
             $_ENV['ESB_HABILITADO'] ?? 'true',

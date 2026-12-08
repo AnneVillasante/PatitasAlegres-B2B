@@ -10,7 +10,7 @@ BASE = {
     "auth": os.getenv("AUTH_URL", "http://127.0.0.1:5000"),
     "registro": os.getenv("REGISTRO_URL", "http://127.0.0.1:8080"),
     "propietarios": os.getenv("PROPIETARIOS_URL", "http://127.0.0.1:8003"),
-    "mascotas": os.getenv("MASCOTAS_URL", "http://127.0.0.1:8081"),
+    "mascotas": os.getenv("MASCOTAS_URL", "http://127.0.0.1:8004"),
     "personal": os.getenv("PERSONAL_URL", "http://127.0.0.1:8005"),
     "venta": os.getenv("VENTA_URL", "http://127.0.0.1:3000"),
     "citas": os.getenv("CITAS_URL", "http://127.0.0.1:8007"),
@@ -162,7 +162,7 @@ def soap_dispatch(service):
                 return xml_response(service,'logoutResponse',b,st)
         # JAVA REGISTRO REST JSON.
         if service=='registro' and operation=='registrarUsuarioRequest':
-            st,b=call_json('POST',BASE[service]+'/api/registro', {k:d.get(k) for k in ('username','email','password','dni')})
+            st,b=call_json('POST',BASE[service]+'/api/registro', {k:d.get(k) for k in ('username','email','password')})
             return xml_response(service,'registrarUsuarioResponse',b,st)
         # SPRING MASCOTAS REST JSON.
         if service=='mascotas':

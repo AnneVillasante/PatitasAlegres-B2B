@@ -10,7 +10,7 @@ class EsbClient
 
     public function __construct()
     {
-        $this->esbUrl = rtrim($_ENV['ESB_URL'] ?? 'http://localhost:8280/services', '/');
+        $this->esbUrl = rtrim($_ENV['ESB_URL'] ?? 'http://localhost:8290/services', '/');
     }
 
     public function enviarCallback(string $proxyName, string $xmlPayload, string $action = ''): string

@@ -13,7 +13,7 @@
 	},
 	"04-mascotas": {
 		"tecnologia": "Java / Spring Boot",
-		"baseUrl": "http://localhost:8081"
+		"baseUrl": "http://localhost:8004"
 	},
 	"05-personal": {
 		"tecnologia": "Python / Flask",
@@ -41,6 +41,6 @@
 	},
 	"bpm-engine": {
 		"tecnologia": "Apache ODE / BPEL",
-		"baseUrl": "http://localhost:8080/ode"
+		"baseUrl": "http://localhost:8082/ode"
 	}
 }

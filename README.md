@@ -16,7 +16,7 @@
     | Registro | Spring Boot | 8080 | `clinica_auth` |
     | Auth | Flask | 5000 | `clinica_auth` |
     | Propietarios | PHP | 8003 | `clinica_propietarios` |
-    | Mascotas | Spring Boot | 8081 | `clinica_mascotas` |
+    | Mascotas | Spring Boot | 8004 | `clinica_mascotas` |
     | Personal | Flask | 8005 | `clinica_veterinarios` |
     | Venta | Node.js | 3000 | `clinica_accesorios` |
     | Citas | PHP | 8007 | `clinica_citas` |
@@ -42,6 +42,7 @@
     Desde la raíz del proyecto:
 
     ```powershell
+    Set-Location C:\PatitasAlegres-B2B-auditado\PatitasAlegres-B2B-main
     powershell -ExecutionPolicy Bypass -File .\scripts\start-all.ps1
     ```
 
@@ -88,9 +89,17 @@
     docker compose ps
     ```
 
-    La interfaz queda disponible en `http://localhost:8088`; el puerto `8080`
-    sigue reservado para Registro. No uses `docker compose down -v` si deseas
+    La interfaz queda disponible en `http://localhost:8085`; Adminer en
+    `http://localhost:8081` y Mascotas en `http://localhost:8004` (puerto interno
+    8081). No uses `docker compose down -v` si deseas
     conservar los datos de MySQL.
+
+    El registro inicial solo solicita nombre de usuario, correo y contraseña.
+    En el primer inicio de sesión, las cuentas no administrativas deben completar
+    nombre completo, DNI y dirección; la verificación del DNI se realiza entonces.
+    ADMIN omite este paso. El alta de una mascota durante el proceso es opcional.
+    En volúmenes MySQL existentes, aplica una vez la migración
+    `database/migrations/2026-07-14_perfiles-usuario.sql` antes de iniciar sesión.
 
     Para la alternativa local, levanta los microservicios siguiendo
     [MANUAL_INICIO.md](MANUAL_INICIO.md). Ejecuta la verificacion:
@@ -105,7 +114,7 @@
     Cada carpeta de [docs/contratos](docs/contratos) contiene un XSD y un WSDL:
     registro, auth, propietarios, mascotas, personal, venta, citas, farmacia,
     pagos y notificaciones. Los WSDL apuntan a los proxies del ESB en
-    `localhost:8280/services`.
+    `localhost:8290/services`.
 
 
     ## Instalación SOA / SOAP

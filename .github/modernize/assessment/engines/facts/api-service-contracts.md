@@ -9,7 +9,7 @@ The application exposes REST/JSON, XML-over-HTTP, and SOAP endpoints across its 
 | 01-registro (`svc-registro`) | 8080 | Business | Client account registration and RENIEC verification. Spring Boot MVC, Data JPA, MySQL. |
 | 02-auth (`svc-auth`) | 5000 | Business | Login, JWT validation, and role-aware database bridge. Flask, MySQL. |
 | 03-propietarios (`svc-propietarios`) | 8003 → 8000 | Business | Owner registration and maintenance; verifies identity through RENIEC. PHP, PDO/MySQL. |
-| 04-mascotas (`svc-mascotas`) | 8081 | Business | Pet, species, and breed APIs. Spring Boot MVC, Data JPA, MySQL. |
+| 04-mascotas (`svc-mascotas`) | 8004 → 8081 | Business | Pet, species, and breed APIs. Spring Boot MVC, Data JPA, MySQL. |
 | 05-personal (`svc-personal`) | 8005 | Business | Veterinarian and availability management. Flask, MySQL. |
 | 06-venta-node (`svc-venta`) | 3000 | Business | Accessory catalog and sales; coordinates owner/document checks and SUNAT receipts. Express, MySQL. |
 | 07-citas (`svc-citas`) | 8007 → 8000 | Business | Appointment management and owner/veterinarian checks. PHP, PDO/MySQL. |
@@ -20,7 +20,7 @@ The application exposes REST/JSON, XML-over-HTTP, and SOAP endpoints across its 
 | 11-soap-adapter (`soap-adapter`) | 8099 | API Layer | Bridges WSO2 SOAP requests to REST/JSON and XML backend services. Flask. |
 | PseudoRENIEC (`pseudo-reniec`) | 9001 | External | Local identity lookup simulator with REST, SOAP, and a persisted citizen registry. Node.js, Express. |
 | PseudoSUNAT (`pseudo-sunat`) | 9002 | External | Local taxpayer lookup and electronic receipt simulator. Node.js, Express. |
-| Frontend (`clinica-frontend`) | 8088 → 80 | API Layer | Serves the user interface using Nginx; API calls go to backend services. |
+| Frontend (`clinica-frontend`) | 8085 → 80 | API Layer | Serves the user interface using Nginx; API calls go to backend services. |
 | MySQL (`clinica-mysql`) | 3307 → 3306 | Infrastructure | Relational persistence for application services. |
 | ActiveMQ (`clinica-activemq`) | 61616, 61613, 8161 | Infrastructure | JMS/STOMP message broker for application events. |
 | WSO2 MI (`clinica-wso2mi`) | 8290 | API Layer | Existing, separately managed SOAP proxy/ESB instance; not defined as a Compose service. |

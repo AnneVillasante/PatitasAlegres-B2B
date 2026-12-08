@@ -19,7 +19,7 @@
         },
         {
             "key": "base_mascotas",
-            "value": "http://localhost:8081"
+            "value": "http://localhost:8004"
         },
         {
             "key": "base_personal",

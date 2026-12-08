@@ -115,7 +115,10 @@ formularioLogin.addEventListener('submit', async (event) => {
                 PatitasUX.toast('Inicio de sesión correcto', 'success',
                     `Bienvenido/a ${datos.usuario ? datos.usuario.nombre : 'a VetCare'}.`);
                 redireccionando = true;
-                window.setTimeout(() => { window.location.href = "dashboard.html"; }, 800);
+                const destino = userRol !== 'ADMIN' && !datos.usuario.perfil_completo
+                    ? "completar-perfil.html"
+                    : "dashboard.html";
+                window.setTimeout(() => { window.location.href = destino; }, 800);
             } else {
                 const mensajeError = datos.mensaje ||
                     (respuesta.status === 401 ? 'Credenciales incorrectas. Verifica tu correo y contraseña.' :

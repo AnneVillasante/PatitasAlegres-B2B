@@ -77,6 +77,12 @@ function tienePermiso(moduloId) {
 function inicializarRolesUI(moduloActivo) {
     const rolActual = obtenerRolActual();
     const configRol = ROLES_CONFIG[rolActual] || ROLES_CONFIG.CLIENTE;
+    const usuarioActual = JSON.parse(localStorage.getItem("vetcare_usuario") || "{}");
+
+    if (rolActual !== "ADMIN" && usuarioActual.perfil_completo === false) {
+        window.location.replace("completar-perfil.html");
+        return;
+    }
 
     // 1. Verificar si el usuario tiene permiso en esta página
     if (moduloActivo && moduloActivo !== "dashboard" && !tienePermiso(moduloActivo)) {

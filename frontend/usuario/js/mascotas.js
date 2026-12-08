@@ -1,5 +1,5 @@
 
-const API_URL = "http://localhost:8081/api/mascotas";
+const API_URL = "http://localhost:8004/api/mascotas";
 
 const form = document.getElementById("formMascota");
 const selectEspecie = document.getElementById("idEspecie");

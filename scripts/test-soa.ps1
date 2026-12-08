@@ -2,10 +2,11 @@ $ErrorActionPreference = "Continue"
 Write-Host "===== PUERTOS DE SERVICIOS =====" -ForegroundColor Cyan
 $ports = @(
     @('Registro',8080),@('Auth',5000),@('Propietarios',8003),
-    @('Mascotas',8081),@('Personal',8005),@('Ventas',3000),
+    @('Mascotas',8004),@('Personal',8005),@('Ventas',3000),
     @('Citas',8007),@('Farmacia',8008),@('Notificaciones',8010),
     @('SOAP Adapter',8099),@('PseudoRENIEC',9001),@('PseudoSUNAT',9002),@('WSO2 MI',8290),
-    @('MySQL',3307),@('ActiveMQ STOMP',61613),@('ActiveMQ Consola',8161)
+    @('MySQL',3307),@('ActiveMQ STOMP',61613),@('ActiveMQ Consola',8161),
+    @('Adminer',8081),@('Frontend',8085)
 )
 foreach($item in $ports){
   $ok=Test-NetConnection 127.0.0.1 -Port $item[1] -InformationLevel Quiet -WarningAction SilentlyContinue

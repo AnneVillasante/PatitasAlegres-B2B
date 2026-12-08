@@ -20,64 +20,23 @@
     <main class="contenedor">
         <section class="tarjeta">
             <h3>Crear cuenta</h3>
-            <p>Registra tus datos para gestionar tus mascotas.</p>
+            <p>Crea tu cuenta con tus credenciales. Completarás tu DNI y datos personales después de iniciar sesión por primera vez.</p>
 
             <form id="formRegistro">
-                <h4 class="ux-section-title">1. Identidad</h4>
                 <div class="mb-3">
-                    <label for="documento" class="form-label">DNI</label>
-                    <div class="input-group">
-                        <input type="text" id="documento" class="form-control"
-                               inputmode="numeric" autocomplete="off" maxlength="8"
-                               pattern="[0-9]{8}" title="Ingresa los 8 dígitos del DNI" required>
-                        <button type="button" id="buscarDni" class="btn btn-outline-primary">Buscar en RENIEC</button>
-                    </div>
-                    <small id="estadoReniec" class="form-text" role="status" aria-live="polite"></small>
-                    <small id="contadorDocumento" class="ux-character-count">0 / 8 dígitos</small>
+                    <label for="nombreUsuario" class="form-label">Nombre de usuario</label>
+                    <input type="text" id="nombreUsuario" class="form-control"
+                           maxlength="50" autocomplete="username" required>
                 </div>
-
                 <div class="mb-3">
-                    <label for="nombre" class="form-label">
-                        Nombre completo
-                    </label>
-                    <input type="text" id="nombre" class="form-control" required>
+                    <label for="correo" class="form-label">Correo electrónico</label>
+                    <input type="email" id="correo" class="form-control"
+                           autocomplete="email" required>
                 </div>
-
-                <h4 class="ux-section-title">2. Contacto</h4>
                 <div class="mb-3">
-                    <label for="correo" class="form-label">
-                        Correo electrónico
-                    </label>
-                    <input type="email" id="correo"
-                           class="form-control" required>
-                </div>
-
-                <div class="mb-3">
-                    <label for="telefono" class="form-label">
-                        Teléfono
-                    </label>
-                    <input type="tel" id="telefono"
-                           class="form-control" required>
-                </div>
-
-                <div class="mb-3">
-                    <label for="direccion" class="form-label">
-                        Dirección
-                    </label>
-                    <input type="text" id="direccion"
-                           class="form-control" required>
-                </div>
-
-                <h4 class="ux-section-title">3. Seguridad</h4>
-                <div class="mb-3">
-                    <label for="clave" class="form-label">
-                        Contraseña
-                    </label>
-                    <input type="password" id="clave"
-                           class="form-control" minlength="8"
-                           required>
-                    <div class="ux-strength" aria-hidden="true"><span id="fortalezaClave"></span></div>
-                    <small id="ayudaClave" class="form-text">Usa al menos 8 caracteres; combina letras, números o símbolos.</small>
+                    <label for="clave" class="form-label">Contraseña</label>
+                    <input type="password" id="clave" class="form-control"
+                           minlength="8" maxlength="72" autocomplete="new-password" required>
                 </div>
 
                 <button type="submit" class="btn btn-vetcare w-100">
@@ -102,78 +61,11 @@
     <script src="js/ux-helpers.js"></script>
     <script src="js/soa-api.js"></script>
     <script>
-        const dniInput = document.getElementById("documento");
-        const nombreInput = document.getElementById("nombre");
-        const direccionInput = document.getElementById("direccion");
-        const estadoReniec = document.getElementById("estadoReniec");
-        let dniVerificado = "";
-        let ultimaConsulta = "";
-        let consultaReniecActual = 0;
-
-        async function buscarDniEnReniec() {
-            const dni = dniInput.value.trim();
-            if (!/^\d{8}$/.test(dni)) {
-                estadoReniec.className = "form-text text-danger";
-                estadoReniec.textContent = "Ingresa un DNI de 8 dígitos.";
-                return;
-            }
-
-            const consulta = ++consultaReniecActual;
-            estadoReniec.className = "form-text text-info";
-            estadoReniec.textContent = "Consultando ReniecProxy...";
-            try {
-                const persona = await PatitasAPI.consultarReniec(dni);
-                if (consulta !== consultaReniecActual || dniInput.value.trim() !== dni) return;
-                if (persona.estado && persona.estado.toUpperCase() !== "ACTIVO") {
-                    throw new Error("El DNI no tiene estado ACTIVO en RENIEC.");
-                }
-                nombreInput.value = [
-                    persona.nombres,
-                    persona.apellidoPaterno,
-                    persona.apellidoMaterno
-                ].filter(Boolean).join(" ");
-                if (persona.direccion) direccionInput.value = persona.direccion;
-                nombreInput.readOnly = true;
-                dniVerificado = dni;
-                ultimaConsulta = dni;
-                estadoReniec.className = "form-text text-success";
-                estadoReniec.textContent = "Identidad verificada por RENIEC.";
-            } catch (error) {
-                if (consulta !== consultaReniecActual || dniInput.value.trim() !== dni) return;
-                dniVerificado = "";
-                nombreInput.readOnly = false;
-                estadoReniec.className = "form-text text-danger";
-                estadoReniec.textContent = error.message || "No se pudo verificar el DNI.";
-            }
-        }
-
-        document.getElementById("buscarDni").addEventListener("click", buscarDniEnReniec);
-        dniInput.addEventListener("input", function() {
-            document.getElementById("contadorDocumento").textContent = `${this.value.length} / 8 dígitos`;
-            if (dniVerificado && dniVerificado !== this.value.trim()) {
-                consultaReniecActual += 1;
-                nombreInput.value = "";
-                nombreInput.readOnly = false;
-                dniVerificado = "";
-                estadoReniec.textContent = "";
-            }
-            if (/^\d{8}$/.test(this.value.trim()) && this.value.trim() !== ultimaConsulta) {
-                ultimaConsulta = this.value.trim();
-                buscarDniEnReniec();
-            }
-        });
-        dniInput.addEventListener("blur", function() {
-            if (/^\d{8}$/.test(this.value.trim()) && dniVerificado !== this.value.trim()) {
-                buscarDniEnReniec();
-            }
-        });
-
         document.getElementById("formRegistro")
             .addEventListener("submit", async function(event) {
                 event.preventDefault();
 
-                const nombre = document.getElementById("nombre").value.trim();
-                const documento = dniInput.value.trim();
+                const nombre = document.getElementById("nombreUsuario").value.trim();
                 const correo = document.getElementById("correo").value.trim();
                 const clave = document.getElementById("clave").value;
                 const mensajeEl = document.getElementById("mensaje");
@@ -185,17 +77,10 @@
                 PatitasUX.setLoading(submitBtn, true, "Creando cuenta...");
 
                 try {
-                    if (dniVerificado !== documento) {
-                        await buscarDniEnReniec();
-                        if (dniVerificado !== documento) {
-                            throw new Error(estadoReniec.textContent || "No se pudo verificar el DNI.");
-                        }
-                    }
                     const datos = await PatitasAPI.registrarCliente({
                         username: nombre,
                         email: correo,
-                        password: clave,
-                        dni: documento
+                        password: clave
                     });
                     if (datos.ok === "true" || datos.ok === true) {
                         mensajeEl.className = "mt-3 alert alert-success";
@@ -212,7 +97,7 @@
                     }
                 } catch (error) {
                     mensajeEl.className = "mt-3 alert alert-danger";
-                    mensajeEl.textContent = error.message || "No se pudo conectar con los servicios de registro y RENIEC.";
+                    mensajeEl.textContent = error.message || "No se pudo conectar con el servicio de registro.";
                     PatitasUX.toast("Servicio de registro no disponible", "error", mensajeEl.textContent);
                 } finally {
                     if (redireccionando) {
@@ -223,21 +108,6 @@
                 }
             });
 
-        document.getElementById("clave").addEventListener("input", function() {
-            const fill = document.getElementById("fortalezaClave");
-            const helper = document.getElementById("ayudaClave");
-            let score = 0;
-            if (this.value.length >= 8) score += 40;
-            if (/[A-Z]/.test(this.value) || /[0-9]/.test(this.value)) score += 30;
-            if (/[^A-Za-z0-9]/.test(this.value) || this.value.length >= 12) score += 30;
-            fill.style.width = `${score}%`;
-            fill.style.background = score < 40 ? "#c62828" : score < 70 ? "#b7791f" : "#16834b";
-            helper.textContent = score < 40
-                ? "Contraseña débil: agrega más caracteres."
-                : score < 70
-                    ? "Contraseña aceptable; combina letras, números o símbolos."
-                    : "Contraseña más robusta.";
-        });
     </script>
 
 </body>

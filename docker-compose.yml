@@ -28,6 +28,20 @@ services:
       timeout: 5s
       retries: 10
 
+  adminer:
+    image: adminer:latest
+    container_name: clinica-adminer
+    restart: unless-stopped
+    ports:
+      - "8081:8080"
+    environment:
+      ADMINER_DEFAULT_SERVER: mysql
+    depends_on:
+      mysql:
+        condition: service_healthy
+    networks:
+      - clinica-net
+
   activemq:
     image: rmohr/activemq:latest
     container_name: clinica-activemq
@@ -72,7 +86,8 @@ services:
     environment:
       DB_HOST: mysql
       DB_PORT: "3306"
-      CORS_ALLOWED_ORIGINS: http://localhost:8088,http://127.0.0.1:8088
+      RENIEC_URL: http://pseudo-reniec:9001/api/reniec/dni
+      CORS_ALLOWED_ORIGINS: http://localhost:8085,http://127.0.0.1:8085
     ports:
       - "5000:5000"
     depends_on:
@@ -111,7 +126,7 @@ services:
       DB_HOST: mysql
       DB_PORT: "3306"
     ports:
-      - "8081:8081"
+      - "8004:8081"
     depends_on:
       mysql:
         condition: service_healthy
@@ -150,7 +165,7 @@ services:
       DB_PORT: "3306"
       PROPIETARIOS_API_URL: http://svc-propietarios:8000
       ESB_SUNAT_URL: http://clinica-wso2mi:8290/services/SunatProxy
-      CORS_ALLOWED_ORIGINS: http://localhost:8088,http://127.0.0.1:8088
+      CORS_ALLOWED_ORIGINS: http://localhost:8085,http://127.0.0.1:8085
     ports:
       - "3000:3000"
     depends_on:
@@ -170,7 +185,7 @@ services:
       DB_HOST: mysql
       DB_PORT: "3306"
       ESB_URL: http://clinica-wso2mi:8290/services
-      CORS_ALLOWED_ORIGINS: http://localhost:8088,http://127.0.0.1:8088
+      CORS_ALLOWED_ORIGINS: http://localhost:8085,http://127.0.0.1:8085
     ports:
       - "8007:8000"
     depends_on:
@@ -325,7 +340,7 @@ services:
       context: ./frontend/usuario
     container_name: clinica-frontend
     ports:
-      - "8088:80"
+      - "8085:80"
     depends_on:
       - svc-auth
       - svc-registro

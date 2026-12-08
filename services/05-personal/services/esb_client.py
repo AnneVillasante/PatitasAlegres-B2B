@@ -5,7 +5,7 @@ import requests
 
 class EsbClient:
     def __init__(self):
-        self.base_url = os.getenv('ESB_URL', 'http://localhost:8280/services').rstrip('/')
+        self.base_url = os.getenv('ESB_URL', 'http://localhost:8290/services').rstrip('/')
 
     def enviar(self, proxy_name: str, xml_payload: str, soap_action: str = '') -> str:
         url = f'{self.base_url}/{proxy_name}'

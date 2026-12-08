@@ -4,9 +4,9 @@ $root = Split-Path -Parent $PSScriptRoot
 function PortOpen([int]$p) { return [bool](Test-NetConnection 127.0.0.1 -Port $p -InformationLevel Quiet -WarningAction SilentlyContinue) }
 $containers = @(docker ps --format '{{.Names}}' 2>$null)
 if (-not $SkipDocker) {
-  $missing = @('clinica-mysql','clinica-activemq') | Where-Object { $_ -notin $containers }
-  if ($missing.Count -gt 0) { Write-Host "Faltan contenedores: $($missing -join ', '). Se intentará levantar solo mysql/activemq." -ForegroundColor Yellow; Push-Location $root; docker compose up -d mysql activemq; Pop-Location }
-  else { Write-Host "MySQL y ActiveMQ ya están activos; no se reinician." -ForegroundColor Green }
+  $missing = @('clinica-mysql','clinica-activemq','clinica-adminer') | Where-Object { $_ -notin $containers }
+  if ($missing.Count -gt 0) { Write-Host "Faltan contenedores: $($missing -join ', '). Se intentará levantar MySQL, ActiveMQ y Adminer." -ForegroundColor Yellow; Push-Location $root; docker compose up -d mysql activemq adminer; Pop-Location }
+  else { Write-Host "MySQL, ActiveMQ y Adminer ya están activos; no se reinician." -ForegroundColor Green }
 }
 function Start-One($name,$folder,$port,$command) {
   if (PortOpen $port) { Write-Host "${name}: puerto $port ya está ocupado; se omite sin detener el proceso." -ForegroundColor Yellow; return }
@@ -41,9 +41,10 @@ if (-not $SkipExternal) {
 if (-not $SkipJava) {
   Write-Host "Los tres servicios Java se inician al final por consumo de memoria." -ForegroundColor Cyan
   Start-One '01-registro' '01-registro' 8080 '$env:MAVEN_OPTS="-Xms128m -Xmx512m"; .\mvnw.cmd spring-boot:run'
-  Start-One '04-mascotas' '04-mascotas' 8081 '$env:MAVEN_OPTS="-Xms128m -Xmx512m"; .\mvnw.cmd spring-boot:run'
+  Start-One '04-mascotas' '04-mascotas' 8004 '$env:MAVEN_OPTS="-Xms128m -Xmx512m"; .\mvnw.cmd spring-boot:run -Dspring-boot.run.arguments=--server.port=8004'
   Start-One '08-farmacia' '08-farmacia' 8008 '$env:MAVEN_OPTS="-Xms128m -Xmx512m"; .\mvnw.cmd spring-boot:run'
 }
+Start-One 'Frontend' (Join-Path $root 'frontend\usuario') 8085 'php -S 127.0.0.1:8085 -t .'
 if (PortOpen 8290) {
   Write-Host "WSO2 MI ya está disponible en el puerto 8290; no se inicia ni se reinicia." -ForegroundColor Green
 } else {

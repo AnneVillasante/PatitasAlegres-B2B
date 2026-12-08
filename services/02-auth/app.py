@@ -1,6 +1,11 @@
 import os
 import sys
 import webbrowser
+import json
+import re
+import unicodedata
+import urllib.error
+import urllib.request
 from threading import Timer
 from functools import wraps
 from datetime import datetime, timedelta, timezone
@@ -39,7 +44,7 @@ _ORIGENES_CORS = [
     origen.strip()
     for origen in os.getenv(
         "CORS_ALLOWED_ORIGINS",
-        "http://localhost:5000,http://127.0.0.1:5000,http://localhost:5500,http://127.0.0.1:5500,http://localhost:5173,http://127.0.0.1:5173"
+        "http://localhost:8085,http://127.0.0.1:8085,http://localhost:5000,http://127.0.0.1:5000"
     ).split(",")
     if origen.strip()
 ]
@@ -52,6 +57,61 @@ BASE_DIR = os.path.abspath(
 
 # Puerto del backend de inicio de sesion
 PUERTO = 5000
+RENIEC_URL = os.getenv(
+    "RENIEC_URL",
+    "http://127.0.0.1:9001/api/reniec/dni"
+).rstrip("/")
+
+
+def _claims_desde_request():
+    cabecera = request.headers.get("Authorization", "")
+    esquema, _, token = cabecera.partition(" ")
+    if esquema.lower() != "bearer" or not token.strip():
+        return None, (jsonify({"ok": False, "mensaje": "Autenticación requerida."}), 401)
+
+    try:
+        return jwt.decode(token, JWT_SECRET, algorithms=["HS256"]), None
+    except jwt.ExpiredSignatureError:
+        return None, (jsonify({"ok": False, "mensaje": "Token expirado."}), 401)
+    except jwt.InvalidTokenError:
+        return None, (jsonify({"ok": False, "mensaje": "Token inválido."}), 401)
+
+
+def _normalizar_nombre(valor):
+    sin_tildes = unicodedata.normalize("NFKD", valor)
+    ascii_nombre = sin_tildes.encode("ascii", "ignore").decode("ascii")
+    return " ".join(re.sub(r"[^A-Z0-9 ]", " ", ascii_nombre.upper()).split())
+
+
+def _validar_dni_reniec(dni, nombre_completo):
+    solicitud = urllib.request.Request(
+        f"{RENIEC_URL}/{dni}",
+        headers={"Accept": "application/json"},
+        method="GET"
+    )
+    try:
+        with urllib.request.urlopen(solicitud, timeout=5) as respuesta:
+            identidad = json.loads(respuesta.read().decode("utf-8"))
+    except urllib.error.HTTPError as error:
+        if error.code == 404:
+            raise ValueError("El DNI no figura en el padrón de identidad.") from error
+        raise RuntimeError("No se pudo verificar el DNI en el servicio de identidad.") from error
+    except (urllib.error.URLError, TimeoutError, json.JSONDecodeError) as error:
+        raise RuntimeError("El servicio de identidad no está disponible para verificar el DNI.") from error
+
+    datos_identidad = identidad.get("datos", {})
+    if not identidad.get("encontrado") or not isinstance(datos_identidad, dict):
+        raise ValueError(identidad.get("mensaje", "El DNI no figura en el padrón de identidad."))
+    if datos_identidad.get("estado", "").upper() != "ACTIVO":
+        raise ValueError("El DNI no tiene estado activo en el padrón de identidad.")
+
+    nombre_registrado = " ".join(filter(None, (
+        datos_identidad.get("nombres"),
+        datos_identidad.get("apellidoPaterno"),
+        datos_identidad.get("apellidoMaterno")
+    )))
+    if _normalizar_nombre(nombre_completo) != _normalizar_nombre(nombre_registrado):
+        raise ValueError("El nombre completo no coincide con el DNI verificado.")
 
 
 # =========================================================
@@ -249,6 +309,17 @@ def iniciar_sesion():
 
         cursor.execute(
             """
+            SELECT nombre_completo, dni, direccion
+            FROM perfiles_usuario
+            WHERE id_usuario = %s
+            """,
+            (id_usuario,)
+        )
+        perfil = cursor.fetchone()
+        perfil_completo = nombre_rol.upper() == "ADMIN" or perfil is not None
+
+        cursor.execute(
+            """
             UPDATE usuarios
             SET ultimo_acceso = CURRENT_TIMESTAMP,
                 intentos_fallidos = 0
@@ -266,6 +337,7 @@ def iniciar_sesion():
             "nombre": username,
             "email": correo,
             "rol": nombre_rol,
+            "perfil_completo": perfil_completo,
             "iat": ahora,
             "exp": ahora + timedelta(minutes=30)
         }
@@ -286,7 +358,11 @@ def iniciar_sesion():
                 "id": id_usuario,
                 "nombre": username,
                 "email": correo,
-                "rol": nombre_rol
+                "rol": nombre_rol,
+                "perfil_completo": perfil_completo,
+                "nombre_completo": perfil[0] if perfil else None,
+                "dni": perfil[1] if perfil else None,
+                "direccion": perfil[2] if perfil else None
             }
         }), 200
     except Exception:
@@ -307,6 +383,110 @@ def iniciar_sesion():
         if cursor is not None:
             cursor.close()
 
+        conexion.close()
+
+
+@app.route("/perfil", methods=["GET", "PUT"])
+def perfil_usuario():
+    claims, error_respuesta = _claims_desde_request()
+    if error_respuesta:
+        return error_respuesta
+
+    if str(claims.get("rol", "")).upper() == "ADMIN":
+        if request.method == "PUT":
+            return jsonify({"ok": False, "mensaje": "El administrador no necesita completar el perfil con DNI."}), 403
+        return jsonify({"ok": True, "perfil_completo": True, "perfil": None}), 200
+
+    try:
+        id_usuario = int(claims.get("sub"))
+    except (TypeError, ValueError):
+        return jsonify({"ok": False, "mensaje": "El token no contiene un usuario válido."}), 401
+
+    conexion = obtener_conexion()
+    if conexion is None:
+        return jsonify({"ok": False, "mensaje": "No se pudo conectar con la base de datos."}), 500
+
+    cursor = None
+    try:
+        cursor = conexion.cursor()
+        if request.method == "GET":
+            cursor.execute(
+                """
+                SELECT nombre_completo, dni, direccion
+                FROM perfiles_usuario
+                WHERE id_usuario = %s
+                """,
+                (id_usuario,)
+            )
+            perfil = cursor.fetchone()
+            return jsonify({
+                "ok": True,
+                "perfil_completo": perfil is not None,
+                "perfil": {
+                    "nombre_completo": perfil[0],
+                    "dni": perfil[1],
+                    "direccion": perfil[2]
+                } if perfil else None
+            }), 200
+
+        datos = request.get_json(silent=True)
+        if not isinstance(datos, dict):
+            return jsonify({"ok": False, "mensaje": "Envía un objeto JSON con los datos del perfil."}), 400
+
+        nombre_completo = datos.get("nombre_completo")
+        dni = datos.get("dni")
+        direccion = datos.get("direccion")
+        if not isinstance(nombre_completo, str) or not 3 <= len(nombre_completo.strip()) <= 200:
+            return jsonify({"ok": False, "mensaje": "Ingresa tu nombre completo (3 a 200 caracteres)."}), 400
+        if not isinstance(dni, str) or not re.fullmatch(r"\d{8}", dni.strip()):
+            return jsonify({"ok": False, "mensaje": "El DNI debe contener exactamente 8 dígitos."}), 400
+        if not isinstance(direccion, str) or not 3 <= len(direccion.strip()) <= 200:
+            return jsonify({"ok": False, "mensaje": "Ingresa una dirección (3 a 200 caracteres)."}), 400
+
+        nombre_completo = nombre_completo.strip()
+        dni = dni.strip()
+        direccion = direccion.strip()
+        _validar_dni_reniec(dni, nombre_completo)
+
+        cursor.execute(
+            "SELECT id_usuario FROM perfiles_usuario WHERE dni = %s AND id_usuario <> %s",
+            (dni, id_usuario)
+        )
+        if cursor.fetchone():
+            return jsonify({"ok": False, "mensaje": "Ese DNI ya está asociado a otra cuenta."}), 409
+
+        cursor.execute(
+            """
+            INSERT INTO perfiles_usuario (id_usuario, nombre_completo, dni, direccion)
+            VALUES (%s, %s, %s, %s)
+            ON DUPLICATE KEY UPDATE
+                nombre_completo = VALUES(nombre_completo),
+                dni = VALUES(dni),
+                direccion = VALUES(direccion)
+            """,
+            (id_usuario, nombre_completo, dni, direccion)
+        )
+        conexion.commit()
+        return jsonify({
+            "ok": True,
+            "perfil_completo": True,
+            "perfil": {
+                "nombre_completo": nombre_completo,
+                "dni": dni,
+                "direccion": direccion
+            }
+        }), 200
+    except ValueError as error:
+        return jsonify({"ok": False, "mensaje": str(error)}), 400
+    except RuntimeError as error:
+        return jsonify({"ok": False, "mensaje": str(error)}), 502
+    except Exception:
+        conexion.rollback()
+        app.logger.exception("Error al consultar o guardar el perfil del usuario")
+        return jsonify({"ok": False, "mensaje": "No se pudo guardar el perfil. Inténtalo nuevamente."}), 500
+    finally:
+        if cursor is not None:
+            cursor.close()
         conexion.close()
 
 

@@ -4,11 +4,12 @@
 
 ## 0. Qué incluye esta versión
 
-- Nueve microservicios originales: Registro (8080), Auth (5000), Propietarios (8003), Mascotas (8081), Personal/Veterinarios (8005), Ventas (3000), Citas (8007), Farmacia (8008) y Notificaciones (8010).
+- Nueve microservicios originales: Registro (8080), Auth (5000), Propietarios (8003), Mascotas (8004), Personal/Veterinarios (8005), Ventas (3000), Citas (8007), Farmacia (8008) y Notificaciones (8010).
 - WSO2 Micro Integrator con proxies SOAP y WSDL para los nueve servicios.
 - Adaptador de traducción SOAP a los contratos HTTP/XML o HTTP/JSON existentes (puerto 8099).
 - Simulaciones locales RENIEC y SUNAT. No se consulta ningún sistema oficial.
 - ActiveMQ y MySQL por Docker Compose.
+- Frontend público en 8085 y Adminer en 8081.
 
 ## 1. Requisitos
 
@@ -105,10 +106,10 @@ docker ps --format "table {{.Names}}`t{{.Status}}`t{{.Ports}}"
 Si no existen, desde la raíz:
 
 ```powershell
-docker compose up -d mysql activemq
+docker compose up -d mysql activemq adminer
 ```
 
-Puertos host: MySQL 3307, ActiveMQ consola 8161, OpenWire 61616, STOMP 61613. La primera inicialización de MySQL ejecuta scripts de `database/` solo si el volumen está vacío. No borres volúmenes para reimportar datos.
+Puertos host: Frontend 8085, Adminer 8081, MySQL 3307, ActiveMQ consola 8161, OpenWire 61616 y STOMP 61613. La primera inicialización de MySQL ejecuta scripts de `database/` solo si el volumen está vacío. No borres volúmenes para reimportar datos.
 
 ## 5. Arrancar WSO2 MI
 
@@ -150,7 +151,7 @@ Para iniciar manualmente Java (una ventana por servicio):
 
 ```powershell
 Set-Location .\services\01-registro; $env:MAVEN_OPTS='-Xms128m -Xmx512m'; .\mvnw.cmd spring-boot:run
-Set-Location .\services\04-mascotas; $env:MAVEN_OPTS='-Xms128m -Xmx512m'; .\mvnw.cmd spring-boot:run
+Set-Location .\services\04-mascotas; $env:MAVEN_OPTS='-Xms128m -Xmx512m'; .\mvnw.cmd spring-boot:run -Dspring-boot.run.arguments=--server.port=8004
 Set-Location .\services\08-farmacia; $env:MAVEN_OPTS='-Xms128m -Xmx512m'; .\mvnw.cmd spring-boot:run
 ```
 

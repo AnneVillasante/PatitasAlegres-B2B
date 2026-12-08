@@ -34,11 +34,11 @@
     <div class="form-container sign-up">
         <form id="registerForm">
             <h1>Crear Cuenta</h1>
-            <p class="form-note">Registro de propietarios con el microservicio Java (8080)</p>
+            <p class="form-note">Crea tu cuenta con un usuario, correo y contraseña. Completarás tu DNI al ingresar por primera vez.</p>
             
-            <input type="text" id="nombreRegistro" placeholder="Nombre completo o usuario" required>
+            <input type="text" id="nombreRegistro" placeholder="Nombre de usuario" maxlength="50" autocomplete="username" required>
             <input type="email" id="emailRegistro" placeholder="Correo electrónico" required>
-            <input type="password" id="passwordRegistro" placeholder="Contraseña segura" required>
+            <input type="password" id="passwordRegistro" placeholder="Contraseña (mínimo 8 caracteres)" minlength="8" maxlength="72" autocomplete="new-password" required>
             
             <button type="submit" style="margin-top: 10px;">Registrarme</button>
         </form>

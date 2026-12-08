@@ -41,11 +41,11 @@ Write-Host "Preparando infraestructura y microservicios..." -ForegroundColor Whi
 # Docker: no reinicia ni elimina contenedores existentes.
 $containers = @(docker ps --format '{{.Names}}' 2>$null)
 
-foreach ($container in @("clinica-mysql", "clinica-activemq")) {
+foreach ($container in @("clinica-mysql", "clinica-activemq", "clinica-adminer")) {
     if ($container -notin $containers) {
-        Write-Host "Iniciando contenedor $container..." -ForegroundColor Yellow
+        Write-Host "Iniciando infraestructura Docker y Adminer..." -ForegroundColor Yellow
         Push-Location $root
-        docker compose up -d mysql activemq
+        docker compose up -d mysql activemq adminer
         Pop-Location
         break
     }
@@ -84,12 +84,12 @@ Start-One "06-Venta" "services\06-venta-node" 3000 'npm start'
 
 # Java 25
 Start-One "01-Registro" "services\01-registro" 8080 '.\mvnw.cmd spring-boot:run'
-Start-One "04-Mascotas" "services\04-mascotas" 8081 '.\mvnw.cmd spring-boot:run'
+Start-One "04-Mascotas" "services\04-mascotas" 8004 '.\mvnw.cmd spring-boot:run -Dspring-boot.run.arguments=--server.port=8004'
 Start-One "08-Farmacia" "services\08-farmacia" 8008 '.\mvnw.cmd spring-boot:run'
 Start-One "09-Pagos" "services\09-pagos" 8009 'mvn spring-boot:run'
 
 # Frontend
-Start-One "Dashboard web" "frontend\usuario" 5500 'php -S 127.0.0.1:5500'
+Start-One "Dashboard web" "frontend\usuario" 8085 'php -S 127.0.0.1:8085'
 
 Write-Host "`nWSO2: se conserva el contenedor existente." -ForegroundColor Green
 
@@ -98,7 +98,7 @@ Start-Sleep -Seconds 20
 
 Write-Host "`n========== ESTADO DE PUERTOS ==========" -ForegroundColor Cyan
 
-$ports = @(3000,5000,8003,8005,8007,8008,8009,8010,8080,8081,8099,8290,5500)
+$ports = @(3000,5000,8003,8004,8005,8007,8008,8009,8010,8080,8081,8085,8099,8290)
 
 foreach ($port in $ports) {
     $state = if (PortOpen $port) { "ACTIVO" } else { "PENDIENTE / REVISAR" }
@@ -109,7 +109,7 @@ foreach ($port in $ports) {
 Write-Host "`nAbriendo dashboard..." -ForegroundColor Cyan
 
 if (Test-Path (Join-Path $root "frontend\usuario\dashboard.html")) {
-    Start-Process "http://127.0.0.1:5500/dashboard.html"
+    Start-Process "http://127.0.0.1:8085/dashboard.html"
 } else {
     Write-Host "No se encontro dashboard.html." -ForegroundColor Red
 }

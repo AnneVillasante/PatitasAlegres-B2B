@@ -230,16 +230,10 @@ const PatitasAPI = {
     },
 
     async registrarCliente(datos) {
-        const dni = String(datos.dni || "").trim();
-        if (!/^\d{8}$/.test(dni)) {
-            throw new Error("El DNI debe contener exactamente 8 dígitos.");
-        }
-
         const campos = [
             ["username", datos.username],
             ["email", datos.email],
-            ["password", datos.password],
-            ["dni", dni]
+            ["password", datos.password]
         ];
         const xml = `<reg:registrarUsuarioRequest xmlns:reg="http://clinica.com/registro">${campos.map(([nombre, valor]) =>
             `<reg:${nombre}>${this.escapeXml(valor)}</reg:${nombre}>`
@@ -262,6 +256,12 @@ const PatitasAPI = {
         ).join("")}</pro:registrarPropietarioRequest>`;
         const response = await this.soapRequest("PropietariosProxy", "urn:registrarPropietario", xml);
         return this.getXmlFields(response, "registrarPropietarioResponse");
+    },
+
+    async consultarPropietario(dni) {
+        const xml = `<pro:consultarPropietarioRequest xmlns:pro="http://clinica.com/propietarios"><pro:dni>${this.escapeXml(dni)}</pro:dni></pro:consultarPropietarioRequest>`;
+        const response = await this.soapRequest("PropietariosProxy", "urn:consultarPropietario", xml);
+        return this.getXmlFields(response, "consultarPropietarioResponse");
     },
 
     async actualizarPropietario(datos) {

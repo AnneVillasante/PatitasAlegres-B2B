@@ -8,7 +8,7 @@ $services = @(
     @{ Name = '01-registro'; Port = 8080; Url = 'http://127.0.0.1:8080/api/registro/estado'; Method = 'GET'; Body = $null; Type = 'JSON' },
     @{ Name = '02-auth'; Port = 5000; Url = 'http://127.0.0.1:5000/test-db'; Method = 'GET'; Body = $null; Type = 'JSON' },
     @{ Name = '03-propietarios'; Port = 8003; Url = 'http://127.0.0.1:8003/propietarios/listar'; Method = 'POST'; Body = '<listarPropietariosRequest/>'; Type = 'XML' },
-    @{ Name = '04-mascotas'; Port = 8081; Url = 'http://127.0.0.1:8081/api/mascotas/estado'; Method = 'GET'; Body = $null; Type = 'TEXT' },
+    @{ Name = '04-mascotas'; Port = 8004; Url = 'http://127.0.0.1:8004/api/mascotas/estado'; Method = 'GET'; Body = $null; Type = 'TEXT' },
     @{ Name = '05-personal'; Port = 8005; Url = 'http://127.0.0.1:8005/veterinarios/especialidades'; Method = 'POST'; Body = '<listarEspecialidadesRequest/>'; Type = 'XML' },
     @{ Name = '06-venta-node'; Port = 3000; Url = 'http://127.0.0.1:3000/api/salud'; Method = 'GET'; Body = $null; Type = 'JSON' },
     @{ Name = '07-citas'; Port = 8007; Url = 'http://127.0.0.1:8007/citas/listar'; Method = 'POST'; Body = '<listarCitasRequest><id_propietario>1</id_propietario></listarCitasRequest>'; Type = 'XML' },
@@ -60,6 +60,18 @@ try {
 } catch {
     Write-Warning "11-soap-adapter     : no disponible"
     $failed++
+}
+
+Write-Host "`n===== INTERFAZ Y ADMINER =====" -ForegroundColor Cyan
+foreach ($web in @(@('Frontend','http://127.0.0.1:8085/dashboard.html'),@('Adminer','http://127.0.0.1:8081/'))) {
+    try {
+        $response = Invoke-WebRequest -UseBasicParsing -Uri $web[1] -Method Get -TimeoutSec 5
+        Write-Host ("{0,-18}: OK (HTTP {1})" -f $web[0],$response.StatusCode) -ForegroundColor Green
+        $passed++
+    } catch {
+        Write-Warning "$($web[0]) no disponible"
+        $failed++
+    }
 }
 
 Write-Host "`n===== PROVEEDORES EXTERNOS =====" -ForegroundColor Cyan

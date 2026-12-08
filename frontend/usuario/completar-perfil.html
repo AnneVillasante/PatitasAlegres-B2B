@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Completa tu perfil | VetCare</title>
+    <link rel="stylesheet" href="css/base.css">
+</head>
+<body>
+    <header class="encabezado">
+        <div>
+            <h2>🐾 VetCare</h2>
+            <p>Completa tu perfil para continuar</p>
+        </div>
+        <div class="acciones">
+            <button type="button" id="cerrarSesion">Cerrar sesión</button>
+        </div>
+    </header>
+
+    <main class="contenedor">
+        <section class="tarjeta" style="max-width: 720px; margin: 32px auto;">
+            <h3>Un último paso</h3>
+            <p>Completa tus datos personales. Verificaremos el DNI y el nombre con el padrón de identidad.</p>
+
+            <form id="perfilForm">
+                <div class="mb-3">
+                    <label class="form-label" for="nombreCompleto">Nombre completo</label>
+                    <input class="form-control" id="nombreCompleto" name="nombre_completo"
+                           autocomplete="name" maxlength="200" required>
+                </div>
+                <div class="mb-3">
+                    <label class="form-label" for="dni">DNI</label>
+                    <input class="form-control" id="dni" name="dni" inputmode="numeric"
+                           autocomplete="off" maxlength="8" pattern="[0-9]{8}"
+                           title="Ingresa los 8 dígitos de tu DNI" required>
+                </div>
+                <div class="mb-3">
+                    <label class="form-label" for="direccion">Dirección</label>
+                    <input class="form-control" id="direccion" name="direccion"
+                           autocomplete="street-address" maxlength="200" required>
+                </div>
+
+                <div class="mb-3">
+                    <label>
+                        <input type="checkbox" id="registrarMascota">
+                        También quiero registrar una mascota ahora
+                    </label>
+                </div>
+
+                <fieldset id="mascotaFields" hidden>
+                    <h4 class="ux-section-title">Datos de tu mascota</h4>
+                    <div class="mb-3">
+                        <label class="form-label" for="nombreMascota">Nombre de la mascota</label>
+                        <input class="form-control" id="nombreMascota" maxlength="80">
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label" for="especieMascota">Especie</label>
+                        <select class="form-select" id="especieMascota">
+                            <option value="">Selecciona una especie</option>
+                        </select>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label" for="sexoMascota">Sexo</label>
+                        <select class="form-select" id="sexoMascota">
+                            <option value="">Selecciona</option>
+                            <option value="MACHO">Macho</option>
+                            <option value="HEMBRA">Hembra</option>
+                        </select>
+                    </div>
+                </fieldset>
+
+                <p id="perfilMensaje" role="status" aria-live="polite"></p>
+                <button type="submit" class="btn btn-vetcare w-100" id="guardarPerfil">
+                    Guardar y continuar
+                </button>
+                <button type="button" class="btn btn-outline-primary w-100" id="continuarDashboard" hidden>
+                    Continuar al panel
+                </button>
+            </form>
+        </section>
+    </main>
+
+    <script src="js/soa-api.js"></script>
+    <script src="js/completar-perfil.js"></script>
+</body>
+</html>

@@ -10,8 +10,8 @@ Este documento detalla el procedimiento paso a paso para configurar la base de d
 Desde la raíz del proyecto, el comando recomendado es:
 
 ```powershell
-cd
-   
+Set-Location C:\PatitasAlegres-B2B-auditado\PatitasAlegres-B2B-main
+powershell -ExecutionPolicy Bypass -File .\INICIAR-SISTEMA.ps1
 ```
 
 Este flujo inicia la infraestructura Docker disponible, los microservicios,
@@ -20,6 +20,27 @@ está activo en `8290`, también despliega sus proxies y al final ejecuta la
 comprobación general. No detiene procesos que ya estén escuchando en los puertos.
 Cuando MySQL esté disponible en `3307`, también crea las cuentas demo y los
 datos básicos de propietario, mascota, veterinario y cita.
+
+### Puertos publicados por Docker Compose
+
+| Servicio | Puerto host | Puerto del contenedor |
+|---|---:|---:|
+| MySQL | `3307` | `3306` |
+| Adminer | `8081` | `8080` |
+| Mascotas API | `8004` | `8081` |
+| Frontend | `8085` | `80` |
+
+| Infraestructura | Puerto host | Puerto contenedor |
+|---|---:|---:|
+| ActiveMQ consola | `8161` | `8161` |
+| ActiveMQ OpenWire | `61616` | `61616` |
+| ActiveMQ STOMP | `61613` | `61613` |
+| WSO2 MI HTTP | `8290` | `8290` |
+| WSO2 MI HTTPS | `8253` | `8253` |
+
+Adminer usa MySQL como servidor predeterminado. El servicio Mascotas mantiene
+su puerto interno `8081`; su endpoint público es `http://localhost:8004`.
+Apache ODE/BPM, si se ejecuta por separado, queda reservado en `8082`.
 
 Opciones:
 
@@ -99,6 +120,24 @@ mysql -u root -p < seed-data.sql
 ```
 
 > **Nota de credenciales:** Cada microservicio tiene asignado un usuario MySQL con permisos únicamente sobre su schema (ejemplo: `svc_citas` con clave `Cit2026!` sobre `clinica_citas`).
+
+### Registro y primer inicio de sesión
+
+Crear una cuenta solo requiere nombre de usuario, correo y contraseña. Al iniciar
+sesión por primera vez, cualquier cuenta que no sea `ADMIN` debe completar el
+nombre completo, DNI y dirección; el sistema valida el DNI en el padrón simulado.
+El registro de una mascota en esa pantalla es opcional. `ADMIN` no requiere DNI
+ni completar el perfil.
+
+En una instalación existente cuyo volumen MySQL ya fue inicializado, aplica la
+migración de perfiles antes de iniciar sesión:
+
+```powershell
+Get-Content -Raw .\database\migrations\2026-07-14_perfiles-usuario.sql |
+    docker compose exec -T mysql sh -c 'mysql -uroot -p"$MYSQL_ROOT_PASSWORD"'
+```
+
+En instalaciones nuevas, la tabla queda creada por `database/database.sql`.
 
 ---
 
@@ -199,11 +238,11 @@ php -S localhost:8003 -t public
 ---
 
 ### 🟢 Servicio 04: Mascotas (Spring Boot)
-- **Puerto:** `8081`
+- **Puerto:** `8004`
 - **Tecnología:** Java 17 + Spring Boot
 ```powershell
 cd services\04-mascotas
-.\mvnw.cmd spring-boot:run
+.\mvnw.cmd spring-boot:run -Dspring-boot.run.arguments=--server.port=8004
 ```
 
 ---
@@ -288,7 +327,7 @@ Las interfaces de usuario se encuentran en [`frontend/usuario/`](file:///c:/Pati
 | **Inicio & Login** | `index.html` | Pantalla de bienvenida, inicio de sesión y registro |
 | **Dashboard Central** | `dashboard.html` | Monitor en vivo de microservicios y accesos rápidos |
 | **Propietarios** | `propietarios.html` | Búsqueda y gestión de dueños (puerto 8003) |
-| **Mascotas** | `mascotas.html` | Expediente clínico, razas y especies (puerto 8081) |
+| **Mascotas** | `mascotas.html` | Expediente clínico, razas y especies (puerto 8004) |
 | **Personal Médico** | `veterinarios.html` | Médicos, colegiaturas y disponibilidad (puerto 8005) |
 | **Citas Médicas** | `citas.html` | Solicitud y agenda de consultas (puerto 8007) |
 | **Farmacia** | `farmacia.html` | Despacho de recetas y medicamentos (puerto 8008) |

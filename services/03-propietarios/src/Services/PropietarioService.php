@@ -54,8 +54,10 @@ class PropietarioService
             'direccion' => $propietario->getDireccion(),
             'distrito' => $propietario->getDistrito(),
         ]);
+        $idPropietario = (int) $pdo->lastInsertId();
 
         return [
+            'id_propietario' => $idPropietario,
             'codigo' => $codigo,
             'dni' => $propietario->getDni(),
             'nombres' => $propietario->getNombres(),

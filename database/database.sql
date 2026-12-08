@@ -58,6 +58,15 @@ CREATE TABLE IF NOT EXISTS usuarios (
   FOREIGN KEY (id_rol) REFERENCES roles(id_rol)
 );
 
+CREATE TABLE IF NOT EXISTS perfiles_usuario (
+  id_usuario INT PRIMARY KEY,
+  nombre_completo VARCHAR(200) NOT NULL,
+  dni CHAR(8) NOT NULL UNIQUE,
+  direccion VARCHAR(200) NOT NULL,
+  fecha_actualizacion TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  FOREIGN KEY (id_usuario) REFERENCES usuarios(id_usuario) ON DELETE CASCADE
+);
+
 CREATE TABLE IF NOT EXISTS permisos (
   id_permiso INT AUTO_INCREMENT PRIMARY KEY,
   nombre VARCHAR(50) UNIQUE NOT NULL,
