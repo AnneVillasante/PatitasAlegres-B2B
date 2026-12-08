@@ -166,23 +166,29 @@ powershell -ExecutionPolicy Bypass -File .\scripts\deploy-wso2.ps1
 El script hace backup de proxies existentes con el mismo nombre, copia los 11 proxies (nueve servicios + RENIEC + SUNAT) y recursos WSDL/XSD al registro `conf:/wsdl`. No reinicia WSO2. Comprueba:
 
 ```powershell
-Invoke-WebRequest http://localhost:8290/services/listServices -UseBasicParsing
+Invoke-WebRequest /services/listServices -UseBasicParsing
 ```
+
+Las llamadas SOAP del navegador usan la ruta relativa `/services` del frontend.
+Nginx la reenvía a `http://clinica-wso2mi:8290/services` por la red de Docker,
+manteniendo las peticiones en el mismo origen y evitando el preflight CORS. No
+cambies `ESB_BASE` a `/services` en el navegador: WSO2 MI
+rechaza `OPTIONS` antes de que un proxy SOAP ejecute su `inSequence`.
 
 WSDL esperados:
 
 ```text
-http://localhost:8290/services/AuthProxy?wsdl
-http://localhost:8290/services/RegistroProxy?wsdl
-http://localhost:8290/services/PropietariosProxy?wsdl
-http://localhost:8290/services/MascotasProxy?wsdl
-http://localhost:8290/services/VeterinariosProxy?wsdl
-http://localhost:8290/services/VentaProxy?wsdl
-http://localhost:8290/services/CitasProxy?wsdl
-http://localhost:8290/services/FarmaciaProxy?wsdl
-http://localhost:8290/services/NotificacionesProxy?wsdl
-http://localhost:8290/services/ReniecProxy?wsdl
-http://localhost:8290/services/SunatProxy?wsdl
+/services/AuthProxy?wsdl
+/services/RegistroProxy?wsdl
+/services/PropietariosProxy?wsdl
+/services/MascotasProxy?wsdl
+/services/VeterinariosProxy?wsdl
+/services/VentaProxy?wsdl
+/services/CitasProxy?wsdl
+/services/FarmaciaProxy?wsdl
+/services/NotificacionesProxy?wsdl
+/services/ReniecProxy?wsdl
+/services/SunatProxy?wsdl
 ```
 
 ## 8. Probar SOAP
@@ -191,14 +197,14 @@ Prueba SOAP 1.1 de consulta de especialidades desde PowerShell:
 
 ```powershell
 $soap = Get-Content .\esb\soap-ejemplos\listar-especialidades.xml -Raw
-Invoke-WebRequest -Uri http://localhost:8290/services/VeterinariosProxy -Method POST -ContentType 'text/xml; charset=utf-8' -Headers @{ SOAPAction='urn:listarEspecialidades' } -Body $soap -UseBasicParsing
+Invoke-WebRequest -Uri /services/VeterinariosProxy -Method POST -ContentType 'text/xml; charset=utf-8' -Headers @{ SOAPAction='urn:listarEspecialidades' } -Body $soap -UseBasicParsing
 ```
 
 Prueba SOAP de productos:
 
 ```powershell
 $soap = Get-Content .\esb\soap-ejemplos\listar-productos.xml -Raw
-Invoke-WebRequest -Uri http://localhost:8290/services/VentaProxy -Method POST -ContentType 'text/xml; charset=utf-8' -Headers @{ SOAPAction='urn:listarProductos' } -Body $soap -UseBasicParsing
+Invoke-WebRequest -Uri /services/VentaProxy -Method POST -ContentType 'text/xml; charset=utf-8' -Headers @{ SOAPAction='urn:listarProductos' } -Body $soap -UseBasicParsing
 ```
 
 RENIEC y SUNAT son demostraciones locales con 50 registros en cada padrón.
@@ -213,9 +219,9 @@ Prueba los ejemplos incluidos:
 
 ```powershell
 $soap = Get-Content .\esb\soap-ejemplos\consultar-reniec-demo.xml -Raw
-Invoke-WebRequest -Uri http://localhost:8290/services/ReniecProxy -Method POST -ContentType 'text/xml; charset=utf-8' -Headers @{ SOAPAction='urn:consultarDni' } -Body $soap -UseBasicParsing
+Invoke-WebRequest -Uri /services/ReniecProxy -Method POST -ContentType 'text/xml; charset=utf-8' -Headers @{ SOAPAction='urn:consultarDni' } -Body $soap -UseBasicParsing
 $soap = Get-Content .\esb\soap-ejemplos\consultar-sunat-demo.xml -Raw
-Invoke-WebRequest -Uri http://localhost:8290/services/SunatProxy -Method POST -ContentType 'text/xml; charset=utf-8' -Headers @{ SOAPAction='urn:consultarRuc' } -Body $soap -UseBasicParsing
+Invoke-WebRequest -Uri /services/SunatProxy -Method POST -ContentType 'text/xml; charset=utf-8' -Headers @{ SOAPAction='urn:consultarRuc' } -Body $soap -UseBasicParsing
 ```
 
 Ejemplos: DNI `71234567`, `45678912`, `12345678` y RUC `20601234561`,
