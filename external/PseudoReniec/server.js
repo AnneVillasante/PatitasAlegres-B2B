@@ -5,7 +5,21 @@ const path = require("path");
 const fs = require("fs");
 
 const app = express();
-app.use(cors());
+const corsAllowedOrigins = new Set(
+  (process.env.CORS_ALLOWED_ORIGINS || "http://localhost:8085,http://127.0.0.1:8085")
+    .split(",")
+    .map((origin) => origin.trim())
+    .filter(Boolean)
+);
+
+app.use(cors({
+  origin(origin, callback) {
+    callback(null, !origin || corsAllowedOrigins.has(origin));
+  },
+  methods: ["GET", "POST", "OPTIONS"],
+  allowedHeaders: ["Content-Type", "SOAPAction", "Accept"],
+  maxAge: 600
+}));
 app.use(express.json());
 app.use(express.text({ type: ["text/xml", "application/xml", "application/soap+xml"] }));
 

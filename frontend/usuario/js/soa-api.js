@@ -220,13 +220,15 @@ const PatitasAPI = {
             throw new Error("El DNI debe contener exactamente 8 dígitos.");
         }
 
-        const xml = `<ren:consultarDniRequest xmlns:ren="http://clinica.com/reniec"><ren:dni>${documento}</ren:dni></ren:consultarDniRequest>`;
-        const response = await this.soapRequest("ReniecProxy", "urn:consultarDni", xml);
-        if (this.getXmlValue(response, "encontrado") === "false") {
-            throw new Error(this.getXmlValue(response, "mensaje") || "DNI no encontrado.");
+        const { data } = await this.request(
+            `${SOA_CONFIG.SERVICES.reniec}/api/reniec/dni/${encodeURIComponent(documento)}`,
+            { headers: { Accept: "application/json" } }
+        );
+        if (!data.encontrado || !data.datos) {
+            throw new Error(data.mensaje || "DNI no encontrado.");
         }
 
-        return this.getXmlFields(response, "consultarDniResponse");
+        return data.datos;
     },
 
     async registrarCliente(datos) {

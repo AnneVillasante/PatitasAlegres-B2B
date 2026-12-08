@@ -313,6 +313,7 @@ services:
     container_name: pseudo-reniec
     environment:
       PORT: "9001"
+      CORS_ALLOWED_ORIGINS: http://localhost:8085,http://127.0.0.1:8085
     ports:
       - "9001:9001"
     volumes:

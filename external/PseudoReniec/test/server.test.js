@@ -89,6 +89,41 @@ test("expone el padrón, valida DNI en REST y devuelve identidad SOAP", async ()
   assert.match(xml, /<ren:estadoCivil>/);
 });
 
+test("permite CORS del frontend para REST y el preflight SOAP sin abrir otros origenes", async () => {
+  const base = `http://127.0.0.1:${port}`;
+  let response = await fetch(`${base}/api/reniec/dni/12345678`, {
+    headers: { origin: "http://localhost:8085" }
+  });
+
+  assert.equal(response.status, 200);
+  assert.equal(response.headers.get("access-control-allow-origin"), "http://localhost:8085");
+
+  response = await fetch(`${base}/ws/reniec`, {
+    method: "OPTIONS",
+    headers: {
+      origin: "http://localhost:8085",
+      "access-control-request-method": "POST",
+      "access-control-request-headers": "content-type,soapaction,accept"
+    }
+  });
+
+  assert.equal(response.status, 204);
+  assert.equal(response.headers.get("access-control-allow-origin"), "http://localhost:8085");
+  assert.match(response.headers.get("access-control-allow-headers"), /soapaction/i);
+  assert.match(response.headers.get("access-control-allow-methods"), /POST/);
+
+  response = await fetch(`${base}/ws/reniec`, {
+    method: "OPTIONS",
+    headers: {
+      origin: "https://untrusted.example",
+      "access-control-request-method": "POST",
+      "access-control-request-headers": "content-type,soapaction"
+    }
+  });
+
+  assert.equal(response.headers.get("access-control-allow-origin"), null);
+});
+
 test("persiste altas del portal y rechaza DNIs inválidos o duplicados", async () => {
   let base = `http://127.0.0.1:${port}`;
   const citizen = {
