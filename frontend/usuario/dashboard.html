@@ -356,20 +356,77 @@
         <section id="soaMonitorDetalle" class="panel soa-monitor" aria-labelledby="tituloMonitorSOA" hidden>
             <div class="soa-monitor-header">
                 <div>
-                    <h2 id="tituloMonitorSOA">Estado de servicios SOA</h2>
-                    <p>Disponibilidad de servicios clínicos e integraciones externas.</p>
+                    <h2 id="tituloMonitorSOA">Centro de Control SOA &amp; Logs en Vivo</h2>
+                    <p>Estado real de todos los microservicios, bus ESB, pseudoservicios B2B e infraestructura Docker, con encendido/apagado y visor de logs.</p>
                 </div>
-                <button type="button" class="btn-secundario btn-sm" onclick="verificarServiciosSOA()">
-                    Actualizar estado
-                </button>
+                <div class="soa-header-actions">
+                    <button type="button" class="btn-secundario btn-sm" onclick="verificarServiciosSOA()">
+                        Actualizar estado
+                    </button>
+                </div>
             </div>
-            <ul class="soa-service-list" id="listaServiciosSOA" aria-live="polite">
-                <li class="soa-service" data-service="reniec" data-state="checking"><span>PseudoRENIEC</span><strong>Verificando...</strong></li>
-                <li class="soa-service" data-service="sunat" data-state="checking"><span>PseudoSUNAT</span><strong>Verificando...</strong></li>
-                <li class="soa-service" data-service="farmacia" data-state="checking"><span>08-Farmacia</span><strong>Verificando...</strong></li>
-                <li class="soa-service" data-service="citas" data-state="checking"><span>07-Citas</span><strong>Verificando...</strong></li>
-                <li class="soa-service" data-service="venta" data-state="checking"><span>06-Accesorios</span><strong>Verificando...</strong></li>
-            </ul>
+
+            <div class="soa-summary-bar">
+                <div class="soa-summary-pills" aria-live="polite">
+                    <span class="soa-pill" data-tone="online" id="soaCountOnline">Activos: —</span>
+                    <span class="soa-pill" data-tone="degraded" id="soaCountDegraded">Degradados: —</span>
+                    <span class="soa-pill" data-tone="stopped" id="soaCountStopped">Apagados: —</span>
+                    <span class="soa-pill" id="soaCountTotal">Total: —</span>
+                </div>
+                <div class="soa-filter-tabs" role="tablist" aria-label="Filtrar servicios SOA por categoría">
+                    <button type="button" class="soa-filter-btn activo" data-soa-filter="all">Todos</button>
+                    <button type="button" class="soa-filter-btn" data-soa-filter="core">Core</button>
+                    <button type="button" class="soa-filter-btn" data-soa-filter="esb">ESB / SOA</button>
+                    <button type="button" class="soa-filter-btn" data-soa-filter="pseudo">Pseudoservicios</button>
+                    <button type="button" class="soa-filter-btn" data-soa-filter="infra">Infraestructura</button>
+                </div>
+            </div>
+
+            <div id="soaErrorBanner" class="soa-error-banner" role="alert" hidden></div>
+
+            <div class="soa-workbench">
+                <div class="soa-services-column" id="soaServicesGroups" aria-live="polite">
+                    <p class="soa-monitor-updated">Cargando servicios SOA desde Docker...</p>
+                </div>
+
+                <aside class="soa-logs-panel" aria-label="Visor de logs del servicio seleccionado">
+                    <div class="soa-logs-header">
+                        <div>
+                            <h3 class="soa-logs-title" id="soaLogsTitle">Logs del servicio</h3>
+                            <p class="soa-logs-subtitle" id="soaLogsSubtitle">Selecciona un servicio para ver sus logs</p>
+                        </div>
+                        <button type="button" class="soa-logs-btn" id="soaLogsRefreshBtn">Actualizar</button>
+                    </div>
+
+                    <div class="soa-logs-toolbar">
+                        <input
+                            type="search"
+                            id="soaLogsSearch"
+                            class="soa-logs-search"
+                            placeholder="Filtrar texto en logs..."
+                            aria-label="Filtrar líneas de log"
+                        >
+                        <select id="soaLogsTail" class="soa-logs-select" aria-label="Cantidad de líneas de log">
+                            <option value="50">50 líneas</option>
+                            <option value="150" selected>150 líneas</option>
+                            <option value="400">400 líneas</option>
+                        </select>
+                        <label class="soa-logs-live-toggle">
+                            <input type="checkbox" id="soaLogsAutoRefresh" checked>
+                            <span>En vivo</span>
+                        </label>
+                        <button type="button" class="soa-logs-btn" id="soaLogsCopyBtn">Copiar</button>
+                    </div>
+
+                    <pre class="soa-logs-output" id="soaLogsOutput" tabindex="0" aria-live="off"><span class="soa-log-empty">Esperando selección de servicio...</span></pre>
+
+                    <div class="soa-logs-footer">
+                        <span id="soaLogsLineCount">0 líneas</span>
+                        <span id="soaLogsUpdated">Sin actualizar</span>
+                    </div>
+                </aside>
+            </div>
+
             <p class="soa-monitor-updated" id="estadoActualizacionSOA" role="status">Comprobando servicios...</p>
         </section>
         <p id="soaAccessWarning" class="soa-access-warning" role="status" hidden>
@@ -581,6 +638,7 @@
 <script src="js/database-manager.js"></script>
 <script src="js/ux-helpers.js"></script>
 <script src="js/soa-api.js"></script>
+<script src="js/soa-monitor.js"></script>
 
 <script>
     // ============================================================
@@ -671,49 +729,11 @@
         }
     };
 
-    const SONDEOS_SOA = [
-        {
-            id: "reniec",
-            url: `${SOA_CONFIG.SERVICES.reniec}/health`
-        },
-        {
-            id: "sunat",
-            url: `${SOA_CONFIG.ESB_BASE}/SunatProxy`,
-            options: {
-                method: "POST",
-                headers: {
-                    "Content-Type": "text/xml; charset=utf-8",
-                    "SOAPAction": "urn:consultarRuc"
-                },
-                body: `<?xml version="1.0" encoding="UTF-8"?><soapenv:Envelope xmlns:soapenv="http://schemas.xmlsoap.org/soap/envelope/" xmlns:sun="http://clinica.com/sunat"><soapenv:Header/><soapenv:Body><sun:consultarRucRequest><sun:ruc>20123456789</sun:ruc></sun:consultarRucRequest></soapenv:Body></soapenv:Envelope>`
-            }
-        },
-        {
-            id: "farmacia",
-            url: `${SOA_CONFIG.SERVICES.farmacia}/farmacia/productos`
-        },
-        {
-            id: "citas",
-            url: `${SOA_CONFIG.SERVICES.citas}/citas/consultar`,
-            options: {
-                method: "POST",
-                headers: { "Content-Type": "application/xml; charset=utf-8" },
-                body: "<consultarCitaRequest><codigo_cita>SOA-HEALTH-CHECK</codigo_cita></consultarCitaRequest>"
-            }
-        },
-        {
-            id: "venta",
-            url: `${SOA_CONFIG.SERVICES.venta}/api/salud`
-        }
-    ];
-    let sondeoSOAEnCurso = false;
-
     document.addEventListener("DOMContentLoaded", () => {
         inicializarRolesUI("dashboard");
         renderizarDashboardPorRol();
-        if (obtenerRolActual() === "ADMIN") {
-            verificarServiciosSOA();
-            window.setInterval(verificarServiciosSOA, 30000);
+        if (obtenerRolActual() === "ADMIN" && window.SOAMonitor) {
+            window.SOAMonitor.init();
         }
         const inicializacionGestor = inicializarGestorBD().catch(error => {
             console.error("No se pudo inicializar el gestor de base de datos.", error);
@@ -727,31 +747,6 @@
             cambiarPestana("db");
         }
     });
-
-    async function verificarServiciosSOA() {
-        if (obtenerRolActual() !== "ADMIN" || sondeoSOAEnCurso) return;
-        sondeoSOAEnCurso = true;
-        document.getElementById("estadoActualizacionSOA").textContent = "Comprobando servicios...";
-
-        try {
-            await Promise.all(SONDEOS_SOA.map(async servicio => {
-                const tarjeta = document.querySelector(`[data-service="${servicio.id}"]`);
-                if (!tarjeta) return;
-                tarjeta.dataset.state = "checking";
-                tarjeta.querySelector("strong").textContent = "Verificando...";
-
-                const resultado = await PatitasAPI.checkService(servicio.url, servicio.options || {});
-                tarjeta.dataset.state = resultado.available ? "online" : "error";
-                tarjeta.querySelector("strong").textContent = resultado.available
-                    ? `Responde · HTTP ${resultado.status} · ${resultado.ms} ms`
-                    : "Servicio detenido / no disponible";
-            }));
-            document.getElementById("estadoActualizacionSOA").textContent =
-                `Última comprobación: ${new Date().toLocaleTimeString("es-PE")}.`;
-        } finally {
-            sondeoSOAEnCurso = false;
-        }
-    }
 
     // Cambiar entre Pestaña 1 (Módulos) y Pestaña 2 (BD)
     function cambiarPestana(pestana) {
