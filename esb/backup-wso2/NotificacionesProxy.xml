@@ -5,7 +5,7 @@
       <property name="messageType" value="application/xml" scope="axis2"/>
       <property name="ContentType" value="application/xml" scope="axis2"/>
       <log level="custom"><property name="SOAP_PROXY" value="NotificacionesProxy"/></log>
-      <send><endpoint><address uri="http://host.docker.internal:8099/soap/notificaciones"/></endpoint></send>
+      <send><endpoint><address uri="http://soap-adapter:8099/soap/notificaciones"/></endpoint></send>
     </inSequence>
     <outSequence><send/></outSequence>
     <faultSequence>
